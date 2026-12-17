@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "ANODOS",
+    "scheme": "anodos",
+    "slug": "anodos",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0E14",
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ANODOS uses on-device camera processing to count push-ups and pull-ups. Video is never saved or uploaded."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#FF6B35",
+          "defaultChannel": "default"
+        }
+      ],
+      "expo-asset",
+      "expo-secure-store",
+      "expo-font",
+      "expo-splash-screen",
+      "expo-status-bar",
+      "@react-native-community/datetimepicker"
+    ],
+    "android": {
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "package": "com.anonymous.anodos"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "22dc895f-14f9-4389-8dcb-fb8ecc48972f"
+      }
+    }
+  }
+}

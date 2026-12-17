@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                          String           @id @default(uuid())
+  unique_id                   String           @unique
+  email                       String           @unique
+  name                        String?
+  profile_photo_url           String?
+  username                    String           @unique
+  experience_level            String?
+  goals                       String[]
+  unit_preference             String           @default("kg")
+  compete_trial_started_at    DateTime?
+  compete_trial_consumed      Boolean          @default(false)
+  compete_subscription_status String           @default("none")
+  created_at                  DateTime         @default(now())
+  password_hash               String?
+  session_version             Int              @default(0)
+  password_reset_token_hash   String?
+  password_reset_expires_at   DateTime?
+  device_sessions             DeviceSession[]
+  connections_a               Connection[]     @relation("A")
+  connections_b               Connection[]     @relation("B")
+  workouts                    WorkoutSession[]
+  personal_records            PersonalRecord[]
+  weekly_workout_days         Int              @default(4)
+}
+
+model Connection {
+  id        String   @id @default(uuid())
+  user_a_id String
+  user_b_id String
+  status    String   @default("PENDING")
+  user_a    User     @relation("A", fields: [user_a_id], references: [id])
+  user_b    User     @relation("B", fields: [user_b_id], references: [id])
+  rivalry   Rivalry?
+
+  @@unique([user_a_id, user_b_id])
+}
+
+model Rivalry {
+  id                        String     @id @default(uuid())
+  connection_id             String     @unique
+  score_a                   Int        @default(0)
+  score_b                   Int        @default(0)
+  user_a_has_compete_access Boolean    @default(false)
+  user_b_has_compete_access Boolean    @default(false)
+  connection                Connection @relation(fields: [connection_id], references: [id])
+}
+
+model Exercise {
+  id              String   @id @default(uuid())
+  exercise_id     String   @unique
+  name            String
+  muscle_group    String
+  is_bodyweight   Boolean  @default(false)
+  supports_camera Boolean  @default(false)
+  created_at      DateTime @default(now())
+
+  workout_exercises WorkoutExercise[]
+  personal_records PersonalRecord[]
+}
+
+model WorkoutSession {
+  id               String    @id @default(uuid())
+  client_id        String?   @unique
+  user_id          String
+  workout_type     String
+  unit_preference  String    @default("kg")
+  started_at       DateTime
+  completed_at     DateTime?
+  duration_seconds Int       @default(0)
+  created_at       DateTime  @default(now())
+
+  user      User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  exercises WorkoutExercise[]
+
+  @@index([user_id, completed_at])
+}
+
+model WorkoutExercise {
+  id                 String  @id @default(uuid())
+  workout_session_id String
+  exercise_id        String
+  order_index        Int     @default(0)
+  notes              String?
+
+  workout_session WorkoutSession @relation(fields: [workout_session_id], references: [id], onDelete: Cascade)
+  exercise        Exercise       @relation(fields: [exercise_id], references: [id])
+  sets            WorkoutSet[]
+
+  @@unique([workout_session_id, order_index])
+}
+
+model WorkoutSet {
+  id                  String   @id @default(uuid())
+  workout_exercise_id String
+  set_number          Int
+  weight              Float?
+  reps                Int?
+  rpe                 Float?
+  notes               String?
+  is_completed        Boolean  @default(false)
+  logged_via          String   @default("MANUAL")
+  camera_counted_reps Int?
+  created_at          DateTime @default(now())
+
+  workout_exercise WorkoutExercise @relation(fields: [workout_exercise_id], references: [id], onDelete: Cascade)
+
+  @@unique([workout_exercise_id, set_number])
+}
+
+
+model PersonalRecord {
+  id          String   @id @default(uuid())
+  user_id     String
+  exercise_id String
+
+exercise Exercise @relation(fields: [exercise_id], references: [exercise_id], onDelete: Cascade)
+  weight      Float
+  reps        Int
+  achieved_at DateTime @default(now())
+  created_at  DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, exercise_id])
+  @@index([user_id])
+}
+model DeviceSession {
+  id          String   @id @default(uuid())
+  user_id     String
+  session_id  String   @unique
+  device_name String
+  device_type String
+  created_at  DateTime @default(now())
+  last_active DateTime @default(now())
+  revoked_at  DateTime?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@index([session_id])
+}

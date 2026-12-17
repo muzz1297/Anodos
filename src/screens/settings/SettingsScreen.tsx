@@ -1,0 +1,435 @@
+
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  SafeAreaView,
+  ScrollView,
+  TouchableOpacity,
+  Alert,
+  StatusBar,
+} from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../navigation/RootNavigator';
+
+import EditProfileModal, {
+  UserProfile,
+} from '../profile/EditProfileModal';
+
+import { apiRequest } from '../../lib/api';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
+
+export default function SettingsScreen({ navigation }: Props) {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [editVisible, setEditVisible] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  useEffect(() => {
+    const loadProfile = async () => {
+      try {
+        const response = await apiRequest('/api/auth/me');
+        setProfile(response?.user ?? null);
+     } catch (error) {
+  console.error('SETTINGS PROFILE ERROR:', error);
+
+  if (
+    error instanceof Error &&
+    (
+      error.message.includes('session is no longer active') ||
+      error.message.includes('Session expired') ||
+      error.message.includes('SESSION_REVOKED')
+    )
+  ) {
+    await SecureStore.deleteItemAsync('anodos_auth_token');
+
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Welcome' }],
+    });
+  }
+}
+    };
+
+    loadProfile();
+  }, []);
+
+  const resetToWelcome = () => {
+    navigation.reset({
+      index: 0,
+      routes: [{ name: 'Welcome' }],
+    });
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      'LOG OUT',
+      'Are you sure you want to log out of ANODOS?',
+      [
+        { text: 'CANCEL', style: 'cancel' },
+        {
+          text: 'LOG OUT',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await SecureStore.deleteItemAsync('anodos_auth_token');
+              resetToWelcome();
+            } catch {
+              Alert.alert('Error', 'Unable to log out. Please try again.');
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleLogoutAll = () => {
+    if (loggingOutAll) return;
+
+    Alert.alert(
+      'LOG OUT FROM ALL DEVICES',
+      'This will log you out of ANODOS on every device, including this one. You will need to log in again.',
+      [
+        { text: 'CANCEL', style: 'cancel' },
+        {
+          text: 'LOG OUT EVERYWHERE',
+          style: 'destructive',
+          onPress: async () => {
+            if (loggingOutAll) return;
+
+            setLoggingOutAll(true);
+
+            try {
+              await apiRequest('/api/auth/logout-all', 'POST');
+
+              try {
+                await SecureStore.deleteItemAsync('anodos_auth_token');
+              } catch (storageError) {
+                console.error('TOKEN CLEANUP ERROR:', storageError);
+              }
+
+              resetToWelcome();
+            } catch (error) {
+              console.error('LOGOUT ALL ERROR:', error);
+
+              Alert.alert(
+                'Unable to log out',
+                'We could not log out your other devices. Please check your connection and try again.',
+              );
+            } finally {
+              setLoggingOutAll(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const comingSoon = (feature: string) => {
+    Alert.alert(feature, 'This feature is coming soon to ANODOS.');
+  };
+
+  const SettingRow = ({
+    icon,
+    title,
+    subtitle,
+    onPress,
+    danger = false,
+  }: {
+    icon: string;
+    title: string;
+    subtitle: string;
+    onPress: () => void;
+    danger?: boolean;
+  }) => (
+    <TouchableOpacity
+      style={styles.row}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <View style={styles.rowIcon}>
+        <Text style={styles.iconText}>{icon}</Text>
+      </View>
+
+      <View style={styles.rowContent}>
+        <Text style={[styles.rowTitle, danger && styles.dangerText]}>
+          {title}
+        </Text>
+        <Text style={styles.rowSubtitle}>{subtitle}</Text>
+      </View>
+
+      <Text style={styles.arrow}>›</Text>
+    </TouchableOpacity>
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
+
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Text style={styles.backText}>‹</Text>
+          </TouchableOpacity>
+
+          <View>
+            <Text style={styles.eyebrow}>ANODOS / CONTROL CENTRE</Text>
+            <Text style={styles.heading}>SETTINGS</Text>
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>ACCOUNT</Text>
+
+          <View style={styles.card}>
+            <SettingRow
+              icon="👤"
+              title="Edit Profile"
+              subtitle="Manage your personal information"
+              onPress={() => {
+                if (!profile) {
+                  Alert.alert(
+                    'Please wait',
+                    'Your profile is still loading.',
+                  );
+                  return;
+                }
+
+                setEditVisible(true);
+              }}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
+  icon="🔒"
+  title="Privacy & Security"
+  subtitle="Manage your account security"
+  onPress={() => navigation.navigate('ActiveSessions')}
+/>
+
+            <View style={styles.separator} />
+
+            <SettingRow
+              icon="🌐"
+              title={
+                loggingOutAll
+                  ? 'Logging Out...'
+                  : 'Logout from All Devices'
+              }
+              subtitle="End all active sessions on every device"
+              danger
+              onPress={handleLogoutAll}
+            />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>PREFERENCES</Text>
+
+          <View style={styles.card}>
+            <SettingRow
+              icon="🔔"
+              title="Notifications"
+              subtitle="Workout and friend activity alerts"
+              onPress={() => comingSoon('Notifications')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
+              icon="⚖️"
+              title="Weight Units"
+              subtitle="Manage kg and lb preferences"
+              onPress={() => comingSoon('Weight Units')}
+            />
+          </View>
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>SUPPORT</Text>
+
+          <View style={styles.card}>
+            <SettingRow
+              icon="❓"
+              title="Help & Support"
+              subtitle="Get assistance with ANODOS"
+              onPress={() => comingSoon('Help & Support')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
+              icon="ℹ️"
+              title="About ANODOS"
+              subtitle="Your training. Your record."
+              onPress={() => comingSoon('About ANODOS')}
+            />
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={styles.logoutButton}
+          onPress={handleLogout}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.logoutText}>LOG OUT</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.footer}>
+          BUILT BY DISCIPLINE. PROVEN BY CONSISTENCY.
+        </Text>
+
+        <Text style={styles.version}>ANODOS • VERSION 1.0</Text>
+      </ScrollView>
+
+      <EditProfileModal
+        visible={editVisible}
+        profile={profile}
+        onClose={() => setEditVisible(false)}
+        onSaved={(updatedProfile) => setProfile(updatedProfile)}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0B0E14',
+  },
+  content: {
+    padding: 24,
+    paddingBottom: 50,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 25,
+    marginBottom: 40,
+    gap: 18,
+  },
+  backButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#171B25',
+    borderWidth: 1,
+    borderColor: '#303744',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backText: {
+    color: '#FFFFFF',
+    fontSize: 34,
+    lineHeight: 38,
+  },
+  eyebrow: {
+    color: '#8B95A5',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 2,
+  },
+  heading: {
+    color: '#FFFFFF',
+    fontSize: 32,
+    fontWeight: '900',
+    marginTop: 5,
+  },
+  section: {
+    marginBottom: 30,
+  },
+  sectionTitle: {
+    color: '#FF7043',
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 2,
+    marginBottom: 14,
+  },
+  card: {
+    backgroundColor: '#151923',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#2B303B',
+    paddingHorizontal: 16,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 19,
+  },
+  rowIcon: {
+    width: 43,
+    height: 43,
+    borderRadius: 14,
+    backgroundColor: '#222938',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconText: {
+    fontSize: 20,
+  },
+  rowContent: {
+    flex: 1,
+    marginLeft: 14,
+  },
+  rowTitle: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  rowSubtitle: {
+    color: '#8993A3',
+    fontSize: 11,
+    marginTop: 5,
+  },
+  arrow: {
+    color: '#FF7043',
+    fontSize: 28,
+    marginLeft: 8,
+  },
+  separator: {
+    height: 1,
+    backgroundColor: '#292F3A',
+  },
+  dangerText: {
+    color: '#FF5B5B',
+  },
+  logoutButton: {
+    backgroundColor: '#291A1A',
+    borderWidth: 1,
+    borderColor: '#A63D36',
+    borderRadius: 16,
+    padding: 19,
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  logoutText: {
+    color: '#FF665C',
+    fontSize: 15,
+    fontWeight: '900',
+    letterSpacing: 2,
+  },
+  footer: {
+    color: '#8993A3',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    textAlign: 'center',
+    marginTop: 40,
+  },
+  version: {
+    color: '#596273',
+    fontSize: 10,
+    textAlign: 'center',
+    marginTop: 14,
+  },
+});
