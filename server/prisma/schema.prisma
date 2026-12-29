@@ -46,20 +46,22 @@ model User {
 // A contest between two friends. The scores are always counted from their
 // workouts, never stored.
 model Challenge {
-  id          String    @id @default(uuid())
-  creator_id  String
-  opponent_id String
+  id             String    @id @default(uuid())
+  creator_id     String
+  opponent_id    String
   // TRAINING_DAYS, VOLUME or REPS
-  metric      String
-  days        Int
+  metric         String
+  days           Int
   // PENDING, ACCEPTED, DECLINED or LEFT
-  status      String    @default("PENDING")
+  status         String    @default("PENDING")
   // Set when it is accepted. Both players' days follow the same time zone.
-  time_zone   String    @default("UTC")
-  first_day   DateTime? @db.Date
-  last_day    DateTime? @db.Date
-  left_by_id  String?
-  created_at  DateTime  @default(now())
+  time_zone      String    @default("UTC")
+  first_day      DateTime? @db.Date
+  last_day       DateTime? @db.Date
+  left_by_id     String?
+  // When both players were told the result.
+  result_sent_at DateTime?
+  created_at     DateTime  @default(now())
 
   creator  User @relation("ChallengeCreator", fields: [creator_id], references: [id], onDelete: Cascade)
   opponent User @relation("ChallengeOpponent", fields: [opponent_id], references: [id], onDelete: Cascade)
@@ -195,7 +197,8 @@ model DeviceSession {
   last_active DateTime  @default(now())
   revoked_at  DateTime?
 
-  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  push_tokens PushToken[]
 
   @@index([user_id])
   @@index([session_id])
@@ -206,11 +209,14 @@ model PushToken {
   user_id         String
   expo_push_token String   @unique
   platform        String
+  // The login it belongs to. Notifications stop when that session ends.
+  session_id      String?
   device_name     String?
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
-  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  session DeviceSession? @relation(fields: [session_id], references: [session_id], onDelete: Cascade)
 
   @@index([user_id])
 }

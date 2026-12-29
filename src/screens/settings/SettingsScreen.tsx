@@ -9,6 +9,7 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  Linking,
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,6 +21,7 @@ import EditProfileModal, {
 } from '../profile/EditProfileModal';
 
 import { apiRequest } from '../../lib/api';
+import { registerForNotifications } from '../../services/notificationService';
 import {
   clearSession,
   confirmNothingIsLost,
@@ -288,8 +290,8 @@ setWorkoutUnit(unit);
             <SettingRow
               icon="🔔"
               title="Notifications"
-              subtitle="Workout and friend activity alerts"
-              onPress={() => comingSoon('Notifications')}
+              subtitle="Friend requests and challenges"
+              onPress={handleNotifications}
             />
 
             <View style={styles.separator} />
@@ -367,6 +369,29 @@ setWorkoutUnit(unit);
     </SafeAreaView>
   );
 }
+const handleNotifications = async () => {
+  const state = await registerForNotifications(true);
+
+  if (state === 'UNAVAILABLE') {
+    Alert.alert(
+      'Notifications',
+      "Notifications can't be turned on right now. Please try again later."
+    );
+    return;
+  }
+
+  Alert.alert(
+    state === 'ON' ? 'Notifications are on' : 'Notifications are off',
+    state === 'ON'
+      ? "You'll hear about friend requests and challenges. Choose which ones in your phone's settings."
+      : "Turn them on in your phone's settings to hear about friend requests and challenges.",
+    [
+      { text: 'OK', style: 'cancel' },
+      { text: 'Phone settings', onPress: () => Linking.openSettings() },
+    ]
+  );
+};
+
 const comingSoon = (feature: string) => {
   Alert.alert(
     feature,

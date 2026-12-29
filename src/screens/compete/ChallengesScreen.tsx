@@ -20,6 +20,7 @@ import {
 } from '../../lib/challenges';
 import { plural, timeZoneQuery } from '../../lib/compete';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { registerForNotifications } from '../../services/notificationService';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { C, ComparisonCard, styles } from './BattleScreen';
 
@@ -52,7 +53,7 @@ const describe = (challenge: Challenge) => {
   }
 };
 
-export default function ChallengesScreen({ navigation }: Props) {
+export default function ChallengesScreen({ navigation, route }: Props) {
   const unit = useWorkoutStore((state) => state.unitPreference);
   const [challenges, setChallenges] = useState<Challenge[] | null>(null);
   const [error, setError] = useState('');
@@ -70,7 +71,8 @@ export default function ChallengesScreen({ navigation }: Props) {
   useFocusEffect(
     useCallback(() => {
       load();
-    }, [load])
+      // A notification can open this screen while it is already showing.
+    }, [load, route.params])
   );
 
   const act = async (challenge: Challenge, action: Action) => {
@@ -81,6 +83,8 @@ export default function ChallengesScreen({ navigation }: Props) {
         'PATCH',
         { action }
       );
+      // They will want to know how it ends.
+      if (action === 'ACCEPT') registerForNotifications(true);
     } catch (err) {
       Alert.alert(
         'Challenge',

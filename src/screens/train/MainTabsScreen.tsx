@@ -1,5 +1,5 @@
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ScrollView,
@@ -64,8 +64,16 @@ const RECENT_WORKOUTS = 4;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MainTabs'>;
 
-export default function MainTabsScreen({ navigation }: Props) {
+export default function MainTabsScreen({ navigation, route }: Props) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('TRAIN');
+  const [friendsVisit, setFriendsVisit] = useState(0);
+
+  // Opened from a notification. The list may already be on screen, so reload it.
+  useEffect(() => {
+    if (!route.params?.tab) return;
+    setActiveTab(route.params.tab);
+    setFriendsVisit((visit) => visit + 1);
+  }, [route.params]);
 
   const [recentCloud, setRecentCloud] = useState<HistoryWorkout[]>([]);
   const [cloudDates, setCloudDates] = useState<number[]>([]);
@@ -174,7 +182,7 @@ const handleStartWorkout = () => {
 
     {activeTab === 'FRIENDS' ? (
       <View style={{ flex: 1 }}>
-        <SearchFriendsScreen />
+        <SearchFriendsScreen key={friendsVisit} />
       </View>
     ) : activeTab === 'COMPETE' ? (
       <CompeteScreen />

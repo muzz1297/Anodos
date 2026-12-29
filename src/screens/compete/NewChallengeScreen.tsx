@@ -14,6 +14,7 @@ import {
   type ChallengeMetric,
 } from '../../lib/challenges';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { registerForNotifications } from '../../services/notificationService';
 import { BattleScreen, C, styles } from './BattleScreen';
 
 type Options = { rival_id: string; open_metrics: ChallengeMetric[] };
@@ -45,6 +46,9 @@ function ChallengeForm({
         'POST',
         { metric, days }
       );
+      // They will want to know the answer.
+      registerForNotifications(true);
+
       // Show the list without leaving this form behind it.
       const listIsOpen = navigation
         .getState()

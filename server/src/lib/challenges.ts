@@ -2,7 +2,12 @@ import type { Prisma } from '@prisma/client';
 import { dayNumberIn } from './consistency';
 import { dateOfDay } from './restDays';
 
-export const CHALLENGE_METRICS = ['TRAINING_DAYS', 'VOLUME', 'REPS'];
+export const METRIC_NAMES: Record<string, string> = {
+  TRAINING_DAYS: 'Most training days',
+  VOLUME: 'Most weight lifted',
+  REPS: 'Most reps',
+};
+export const CHALLENGE_METRICS = Object.keys(METRIC_NAMES);
 export const CHALLENGE_LENGTHS = [7, 14, 30];
 
 const PLAYER_SELECT = {
@@ -62,6 +67,17 @@ export function challengePhase(
 /** Two people can only have one of these at a time for the same metric. */
 export const isOpen = (challenge: Dates) =>
   ['PENDING', 'UPCOMING', 'ACTIVE'].includes(challengePhase(challenge));
+
+/** Results become final at midnight. Nobody wants a notification then. */
+export const isResultDue = (challenge: Dates, now = new Date()) =>
+  challengePhase(challenge, now) === 'FINISHED' &&
+  Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: challenge.time_zone,
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).format(now)
+  ) >= 9;
 
 export const challengeDaysLeft = (
   { time_zone, last_day }: Dates,

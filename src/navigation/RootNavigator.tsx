@@ -1,3 +1,4 @@
+import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import React, { useEffect, useState } from 'react';
 import { AppState, DeviceEventEmitter, View } from 'react-native';
@@ -14,6 +15,7 @@ import {
   SESSION_EXPIRED_EVENT,
 } from '../lib/api';
 import type { CompeteAccess } from '../lib/compete';
+import { registerForNotifications } from '../services/notificationService';
 import { useWorkoutStore } from '../store/workoutStore';
 import WelcomeScreen from '../screens/onboarding/WelcomeScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -55,7 +57,8 @@ export type RootStackParamList = {
   ForgotPassword: { email: string };
   Register: undefined;
   Onboarding: undefined;
-  MainTabs: undefined;
+  /** A new object each time, so opening it again also refreshes. */
+  MainTabs: { tab: 'FRIENDS' } | undefined;
   Workout: undefined;
   PersonalRecords: undefined;
   WorkoutDetails: { workout: any };
@@ -70,7 +73,7 @@ export type RootStackParamList = {
   ConsistencyBattle: { rival: Rival } | undefined;
   Leaderboard: undefined;
   Activity: undefined;
-  Challenges: undefined;
+  Challenges: { fromNotification: string } | undefined;
   NewChallenge: { rival: Rival } | undefined;
   RivalProfile: { rival: Rival };
 };
@@ -93,7 +96,10 @@ export default function RootNavigator() {
   // request, which sends the user back to Welcome.
   useEffect(() => {
     Promise.all([SecureStore.getItemAsync(AUTH_TOKEN_KEY), workoutStoreReady()])
-      .then(([token]) => setInitialRoute(token ? 'MainTabs' : 'Welcome'))
+      .then(([token]) => {
+        setInitialRoute(token ? 'MainTabs' : 'Welcome');
+        if (token) registerForNotifications(false);
+      })
       .catch(() => setInitialRoute('Welcome'));
   }, []);
 
@@ -155,6 +161,27 @@ export default function RootNavigator() {
     return () => subscription.remove();
   }, [navigationRef]);
 
+  // A tap on a notification, also when it started the app.
+  const [ready, setReady] = useState(false);
+  const response = Notifications.useLastNotificationResponse();
+
+  useEffect(() => {
+    if (!ready || !response) return;
+
+    const { identifier, content } = response.notification.request;
+    Notifications.clearLastNotificationResponse();
+
+    SecureStore.getItemAsync(AUTH_TOKEN_KEY).then((token) => {
+      if (!token) return;
+
+      if (content.data?.screen === 'CHALLENGES') {
+        navigationRef.navigate('Challenges', { fromNotification: identifier });
+      } else if (content.data?.screen === 'FRIENDS') {
+        navigationRef.navigate('MainTabs', { tab: 'FRIENDS' });
+      }
+    });
+  }, [ready, response, navigationRef]);
+
   if (!initialRoute) {
     return (
       <View
@@ -171,7 +198,7 @@ export default function RootNavigator() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} onReady={() => setReady(true)}>
       <Stack.Navigator
         initialRouteName={initialRoute}
         screenOptions={{

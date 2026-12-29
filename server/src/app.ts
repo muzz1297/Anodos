@@ -12,6 +12,8 @@ import {
   challengePhase,
   challengeScore,
   isOpen,
+  isResultDue,
+  METRIC_NAMES,
 } from './lib/challenges';
 import { COMPETE_SELECT, competeStatus } from './lib/compete';
 import { consistency, dayNumberIn, parseTimeZone } from './lib/consistency';
@@ -22,6 +24,7 @@ import {
   RESET_CODE_MINUTES,
   sendResetCode,
 } from './lib/passwordReset';
+import { isExpoPushToken, sendPush, type PushMessage } from './lib/push';
 import {
   dateOfDay,
   parseRestDays,
@@ -137,7 +140,24 @@ const passwordChangeLimiter = rateLimit({
   keyGenerator: (req) => (req as AuthenticatedRequest).authUserId ?? '',
 });
 
+// Each new challenge notifies the other person.
+const challengeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: TOO_MANY_ATTEMPTS,
+  keyGenerator: (req) => (req as AuthenticatedRequest).authUserId ?? '',
+});
+
 const REST_DAYS_ERROR = 'Choose between 1 and 5 rest days';
+
+/** Not awaited: the answer to the user shouldn't wait for Expo. */
+const notify = (userId: string, message: PushMessage) =>
+  void sendPush(prisma, userId, oldestLiveSession(), message);
+
+const displayName = (user: { name: string | null; username: string }) =>
+  user.name || user.username;
 
 // The only user fields that may leave the server.
 const PUBLIC_USER_SELECT = {
@@ -1724,6 +1744,7 @@ app.get(
 app.post(
   '/api/rivalry/:userId/challenges',
   authenticateToken,
+  challengeLimiter,
   async (req, res) => {
     try {
       const { metric, days } = req.body;
@@ -1762,6 +1783,12 @@ app.post(
           error: 'You two already have this challenge open',
         });
       }
+
+      notify(rival.id, {
+        title: `${displayName(challenge.creator)} challenges you`,
+        body: `${METRIC_NAMES[metric]} in ${days} days. Do you accept?`,
+        screen: 'CHALLENGES',
+      });
 
       return res.status(201).json({
         challenge: await describeChallenge(challenge, currentUser.id),
@@ -1835,6 +1862,14 @@ app.patch('/api/challenges/:id', authenticateToken, async (req, res) => {
       });
     }
 
+    if (action === 'ACCEPT') {
+      notify(challenge.creator_id, {
+        title: 'Challenge accepted',
+        body: `${METRIC_NAMES[challenge.metric]} against ${displayName(challenge.opponent)} starts tomorrow.`,
+        screen: 'CHALLENGES',
+      });
+    }
+
     return res.json({ message: 'Challenge updated' });
   } catch (error) {
     console.error('Update challenge error:', error);
@@ -1842,6 +1877,51 @@ app.patch('/api/challenges/:id', authenticateToken, async (req, res) => {
     return res.status(500).json({ error: 'Unable to update the challenge' });
   }
 });
+
+/** Tells both players who won, once. Called regularly by index.ts. */
+export async function sendChallengeResults(now = new Date()) {
+  const finished = await prisma.challenge.findMany({
+    where: {
+      status: 'ACCEPTED',
+      result_sent_at: null,
+      // Old news after a week, for example when the server was down.
+      last_day: { gte: addDays(now, -7), lt: now },
+    },
+    include: CHALLENGE_INCLUDE,
+  });
+
+  for (const challenge of finished.filter((item) => isResultDue(item, now))) {
+    // Claimed first, so two running servers can't both send it.
+    const { count } = await prisma.challenge.updateMany({
+      where: { id: challenge.id, result_sent_at: null },
+      data: { result_sent_at: now },
+    });
+
+    if (count === 0) continue;
+
+    const { creator, opponent, metric } = challenge;
+    const { scores } = await describeChallenge(challenge, creator.id);
+    const lead = scores ? scores.mine - scores.rival : 0;
+
+    for (const [player, rival, playerLead] of [
+      [creator, opponent, lead],
+      [opponent, creator, -lead],
+    ] as const) {
+      const name = displayName(rival);
+
+      notify(player.id, {
+        title:
+          playerLead > 0
+            ? `You beat ${name}! 🏆`
+            : playerLead < 0
+              ? `${name} won this one`
+              : `You tied with ${name}`,
+        body: `${METRIC_NAMES[metric]} in ${challenge.days} days. See the final score.`,
+        screen: 'CHALLENGES',
+      });
+    }
+  }
+}
 
 // ==========================================
 // ANODOS WORKOUT API
@@ -2665,6 +2745,7 @@ app.post(
         select: {
           id: true,
           status: true,
+          user_a: { select: { username: true, name: true } },
           user_b: {
             select: {
               username: true,
@@ -2673,6 +2754,12 @@ app.post(
             },
           },
         },
+      });
+
+      notify(targetUserId, {
+        title: 'New friend request',
+        body: `${displayName(request.user_a)} wants to join your gym circle.`,
+        screen: 'FRIENDS',
       });
 
       return res.status(201).json({
@@ -2766,6 +2853,7 @@ app.patch(
           user_b_id: userId,
           status: 'PENDING',
         },
+        include: { user_b: { select: { username: true, name: true } } },
       });
 
       if (!request) {
@@ -2792,6 +2880,14 @@ app.patch(
 
         return updatedConnection;
       });
+
+      if (action === 'ACCEPT') {
+        notify(request.user_a_id, {
+          title: 'Friend request accepted',
+          body: `${displayName(request.user_b)} is now in your gym circle.`,
+          screen: 'FRIENDS',
+        });
+      }
 
       return res.json({
         message:
@@ -3049,8 +3145,7 @@ app.post(
       const { expo_push_token, platform } = req.body;
 
       if (
-        typeof expo_push_token !== 'string' ||
-        !expo_push_token.trim() ||
+        !isExpoPushToken(expo_push_token) ||
         !['ios', 'android'].includes(platform)
       ) {
         return res.status(400).json({
@@ -3058,19 +3153,17 @@ app.post(
         });
       }
 
+      // The phone now belongs to this login, whoever used it before.
+      const owner = {
+        user_id: userId,
+        session_id: authReq.authSessionId!,
+        platform,
+      };
+
       await prisma.pushToken.upsert({
-        where: {
-          expo_push_token: expo_push_token.trim(),
-        },
-        update: {
-          user_id: userId,
-          platform,
-        },
-        create: {
-          user_id: userId,
-          expo_push_token: expo_push_token.trim(),
-          platform,
-        },
+        where: { expo_push_token },
+        update: owner,
+        create: { expo_push_token, ...owner },
       });
 
       return res.json({

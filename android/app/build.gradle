@@ -180,3 +180,9 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Firebase delivers the push notifications. Without its file the app still
+// builds, but can't receive any. See the README.
+if (file('google-services.json').exists()) {
+    apply plugin: 'com.google.gms.google-services'
+}
