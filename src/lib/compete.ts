@@ -22,6 +22,15 @@ export const daysLeft = (endsAt: string) => {
   return `${days} ${days === 1 ? 'DAY' : 'DAYS'} LEFT`;
 };
 
+/** "P1M" is "month", "P3M" is "3 months". */
+export const billingPeriod = (period: string | null) => {
+  const [, count, unit] = period?.match(/^P(\d+)([DWMY])$/) ?? [];
+  const name = { D: 'day', W: 'week', M: 'month', Y: 'year' }[unit];
+
+  if (!name) return null;
+  return count === '1' ? name : `${count} ${name}s`;
+};
+
 export type Consistency = {
   days_this_week: number;
   days_last_30: number;
