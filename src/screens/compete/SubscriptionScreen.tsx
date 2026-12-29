@@ -15,7 +15,11 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { PurchasesPackage } from 'react-native-purchases';
 
 import { apiRequest } from '../../lib/api';
-import { billingPeriod, type CompeteStatus } from '../../lib/compete';
+import {
+  billingPeriod,
+  PLAY_SUBSCRIPTIONS,
+  type CompeteStatus,
+} from '../../lib/compete';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import {
   buy,
@@ -30,9 +34,6 @@ import {
 import { colors, radii } from '../../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Subscription'>;
-
-const PLAY_SUBSCRIPTIONS =
-  'https://play.google.com/store/account/subscriptions';
 
 const formatDate = (date: string) =>
   new Date(date).toLocaleDateString(undefined, {

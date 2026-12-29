@@ -30,6 +30,7 @@ import WorkoutHistoryScreen from '../screens/train/WorkoutHistoryScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
 import ChangePasswordScreen from '../screens/settings/ChangePasswordScreen';
 import ActiveSessionsScreen from '../screens/settings/ActiveSessionsScreen';
+import DeleteAccountScreen from '../screens/settings/DeleteAccountScreen';
 import RestDaysScreen from '../screens/settings/RestDaysScreen';
 import AboutScreen from '../screens/settings/AboutScreen';
 import TermsScreen from '../screens/auth/TermsScreen';
@@ -68,6 +69,7 @@ export type RootStackParamList = {
   Settings: undefined;
   ChangePassword: undefined;
   ActiveSessions: undefined;
+  DeleteAccount: undefined;
   RestDays: undefined;
   About: undefined;
   Terms: undefined;
@@ -231,6 +233,7 @@ export default function RootNavigator() {
         <Stack.Screen name="Settings" component={SettingsScreen} />
         <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
         <Stack.Screen name="ActiveSessions" component={ActiveSessionsScreen} />
+        <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
         <Stack.Screen name="RestDays" component={RestDaysScreen} />
         <Stack.Screen name="About" component={AboutScreen} />
         <Stack.Screen name="Terms" component={TermsScreen} />
