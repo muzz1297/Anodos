@@ -108,6 +108,16 @@ runs normally and says that subscriptions aren't available.
 If a user restores their purchase on a second ANODOS account, the subscription moves
 there. This is RevenueCat's default, so leave "Transfer to new App User ID" on.
 
+### 6. Account deletion
+
+Google Play requires a way to delete an account in the app and on a web page. The
+backend serves that page at `https://your-backend.example/delete-account`. Enter
+this address in the Play Console, in the data deletion questions of the Data safety
+form.
+
+The page also has to say what is kept and for how long. If your database makes
+backups, add how long those are kept to `server/src/lib/deleteAccountPage.ts`.
+
 ## Tests
 
 ```
@@ -131,6 +141,7 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 
 - Accounts, device sessions, password change and reset, profile and
   photo. A phone stays logged in until it goes 30 days without opening the app
+- Deleting the account and all its data, in the app or on a web page
 - Workout logging that survives restarts and being offline
 - History and personal records
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
