@@ -23,6 +23,7 @@ export type UserProfile = {
   experience_level: string | null;
   goals: string[];
   weekly_workout_days: number;
+  rest_days?: number[] | null;
   unit_preference: string;
   created_at: string;
   profile_photo_url: string | null;
@@ -46,7 +47,6 @@ export default function EditProfileModal({
   const [username, setUsername] = useState('');
   const [experience, setExperience] = useState('');
   const [goals, setGoals] = useState('');
-  const [weeklyDays, setWeeklyDays] = useState('4');
   const [unit, setUnit] = useState<'kg' | 'lb'>('kg');
 
   useEffect(() => {
@@ -56,13 +56,10 @@ export default function EditProfileModal({
     setUsername(profile.username || '');
     setExperience(profile.experience_level || '');
     setGoals(profile.goals.join(', '));
-    setWeeklyDays(String(profile.weekly_workout_days || 4));
     setUnit(profile.unit_preference === 'lb' ? 'lb' : 'kg');
   }, [visible, profile]);
 
   const saveProfile = async () => {
-    const days = Number(weeklyDays);
-
     if (!name.trim()) {
       Alert.alert('Missing name', 'Please enter your name.');
       return;
@@ -76,14 +73,6 @@ export default function EditProfileModal({
       return;
     }
 
-    if (!Number.isInteger(days) || days < 2 || days > 6) {
-      Alert.alert(
-        'Invalid weekly goal',
-        'Choose between 2 and 6 workout days.',
-      );
-      return;
-    }
-
     try {
       setSaving(true);
 
@@ -92,7 +81,6 @@ export default function EditProfileModal({
         username: username.trim().toLowerCase(),
         experience_level: experience.trim() || null,
         goals: goals.split(',').map(g => g.trim()).filter(Boolean),
-        weekly_workout_days: days,
         unit_preference: unit,
       });
 
@@ -100,7 +88,8 @@ export default function EditProfileModal({
         throw new Error('The server did not return updated profile information.');
       }
 
-      onSaved(response.user);
+      // The answer leaves out the rest days, which are changed elsewhere.
+      onSaved({ ...profile, ...response.user });
       onClose();
 
       Alert.alert('Success', 'Your profile has been updated!');
@@ -177,22 +166,6 @@ export default function EditProfileModal({
               placeholderTextColor={colors.textMuted}
               multiline
             />
-
-            <Text style={styles.inputLabel}>WEEKLY WORKOUT TARGET</Text>
-            <View style={styles.optionRow}>
-              {[2, 3, 4, 5, 6].map(days => (
-                <TouchableOpacity
-                  key={days}
-                  style={[
-                    styles.dayButton,
-                    weeklyDays === String(days) && styles.optionSelected,
-                  ]}
-                  onPress={() => setWeeklyDays(String(days))}
-                >
-                  <Text style={styles.optionText}>{days}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
 
             <Text style={styles.inputLabel}>WEIGHT UNIT</Text>
             <View style={styles.optionRow}>
@@ -291,16 +264,6 @@ const styles = StyleSheet.create({
   optionButton: {
     paddingHorizontal: 12,
     paddingVertical: 11,
-    borderRadius: 10,
-    backgroundColor: colors.ground,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  dayButton: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
     borderRadius: 10,
     backgroundColor: colors.ground,
     borderWidth: 1,

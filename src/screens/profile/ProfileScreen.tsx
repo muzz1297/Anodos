@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { API_BASE_URL, AUTH_TOKEN_KEY } from '../../lib/api';
+import { timeZoneQuery } from '../../lib/compete';
+import { trainingDaysPerWeek } from '../../lib/restDays';
 import { formatWeight } from '../../lib/units';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -165,7 +167,7 @@ const chooseProfilePhoto = async () => {
 
         const [profileResponse, summaryResponse, recordsResponse] =
           await Promise.all([
-            apiRequest('/api/auth/me'),
+            apiRequest(`/api/auth/me?${timeZoneQuery()}`),
             apiRequest('/api/workouts/summary'),
             apiRequest('/api/personal-records'),
           ]);
@@ -307,7 +309,7 @@ if (
 
         <View style={styles.statCard}>
           <Text style={styles.statValue}>
-            {profile.weekly_workout_days}
+            {trainingDaysPerWeek(profile)}
           </Text>
           <Text style={styles.statLabel}>WEEKLY GOAL</Text>
         </View>

@@ -2,7 +2,7 @@
 import 'dotenv/config';
 import multer from 'multer';
 import { COMPETE_SELECT, competeStatus } from './lib/compete';
-import { consistency, parseTimeZone } from './lib/consistency';
+import { consistency, dayNumberIn, parseTimeZone } from './lib/consistency';
 import {
   canSendEmail,
   createResetCode,
@@ -10,6 +10,15 @@ import {
   RESET_CODE_MINUTES,
   sendResetCode,
 } from './lib/passwordReset';
+import {
+  dateOfDay,
+  parseRestDays,
+  REST_DAY_SELECT,
+  restDayStatus,
+  SINCE_ALWAYS,
+  weekStart,
+  type RestDayPlan,
+} from './lib/restDays';
 import { supabaseAdmin } from './lib/supabase';
 import {
   bestLifts,
@@ -115,6 +124,8 @@ const passwordChangeLimiter = rateLimit({
   message: TOO_MANY_ATTEMPTS,
   keyGenerator: (req) => (req as AuthenticatedRequest).authUserId ?? '',
 });
+
+const REST_DAYS_ERROR = 'Choose between 1 and 5 rest days';
 
 // The only user fields that may leave the server.
 const PUBLIC_USER_SELECT = {
@@ -294,7 +305,7 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
       name,
       experience_level,
       goals,
-      weekly_workout_days,
+      rest_days,
       deviceName,
       deviceType,
       terms_accepted,
@@ -340,6 +351,13 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
       });
     }
 
+    const restDays = parseRestDays(rest_days);
+
+    // Without them the app asks later, before it shows a streak.
+    if (rest_days !== undefined && !restDays) {
+      return res.status(400).json({ error: REST_DAYS_ERROR });
+    }
+
     const existingUser = await prisma.user.findFirst({
       where: {
         OR: [
@@ -377,10 +395,11 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
                 (goal: unknown) => typeof goal === 'string'
               )
             : [],
-          weekly_workout_days: Math.min(
-            6,
-            Math.max(2, Number(weekly_workout_days) || 4)
-          ),
+          ...(restDays && {
+            rest_day_plans: {
+              create: { days: restDays, starts_on: SINCE_ALWAYS },
+            },
+          }),
         },
         select: { ...PUBLIC_USER_SELECT, session_version: true },
       });
@@ -714,7 +733,7 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 
     const user = await prisma.user.findUnique({
       where: { id: authReq.authUserId },
-      select: { ...PUBLIC_USER_SELECT, ...COMPETE_SELECT },
+      select: { ...PUBLIC_USER_SELECT, ...COMPETE_SELECT, ...REST_DAY_SELECT },
     });
 
     if (!user) {
@@ -724,11 +743,17 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
     const {
       compete_trial_started_at,
       compete_trial_consumed,
+      rest_day_plans,
       ...publicUser
     } = user;
+    const today = dayNumberIn(parseTimeZone(req.query.tz))(new Date());
 
     return res.json({
-      user: { ...publicUser, compete: competeStatus(user) },
+      user: {
+        ...publicUser,
+        ...restDayStatus(rest_day_plans, today),
+        compete: competeStatus(user),
+      },
     });
   } catch (error) {
     console.error('Profile error:', error);
@@ -739,43 +764,50 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
   }
 });
 
-app.patch('/api/auth/weekly-goal', authenticateToken, async (req, res) => {
+// CHOOSE REST DAYS
+// The first choice counts at once. A change starts next Monday, so a missed day
+// can't be turned into a rest day afterwards.
+app.patch('/api/auth/rest-days', authenticateToken, async (req, res) => {
   try {
-    const authReq = req as AuthenticatedRequest;
-    const weeklyWorkoutDays = req.body.weekly_workout_days;
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const days = parseRestDays(req.body.rest_days);
 
-    if (
-      !Number.isInteger(weeklyWorkoutDays) ||
-      weeklyWorkoutDays < 2 ||
-      weeklyWorkoutDays > 6
-    ) {
-      return res.status(400).json({
-        error: 'Weekly workout goal must be between 2 and 6 days',
+    if (!days) {
+      return res.status(400).json({ error: REST_DAYS_ERROR });
+    }
+
+    const today = dayNumberIn(parseTimeZone(req.query.tz))(new Date());
+    const loadPlans = () =>
+      prisma.restDayPlan.findMany({
+        where: { user_id: userId },
+        orderBy: { starts_on: 'asc' },
+      });
+    const current = restDayStatus(await loadPlans(), today).rest_days;
+
+    if (current?.join() === days.join()) {
+      // Back to what already applies: drop the change that was planned.
+      await prisma.restDayPlan.deleteMany({
+        where: { user_id: userId, starts_on: { gt: dateOfDay(today) } },
+      });
+    } else {
+      const starts_on = current
+        ? dateOfDay(weekStart(today) + 7)
+        : SINCE_ALWAYS;
+
+      await prisma.restDayPlan.upsert({
+        where: { user_id_starts_on: { user_id: userId, starts_on } },
+        update: { days },
+        create: { user_id: userId, days, starts_on },
       });
     }
 
-    const user = await prisma.user.update({
-      where: {
-        id: authReq.authUserId,
-      },
-      data: {
-        weekly_workout_days: weeklyWorkoutDays,
-      },
-      select: {
-        weekly_workout_days: true,
-      },
-    });
-
-    return res.json({ user });
+    return res.json(restDayStatus(await loadPlans(), today));
   } catch (error) {
-    console.error('Weekly goal update error:', error);
+    console.error('Rest days error:', error);
 
-    return res.status(500).json({
-      error: 'Unable to update weekly workout goal',
-    });
+    return res.status(500).json({ error: 'Unable to save your rest days' });
   }
 });
-
 
 // UPDATE USER PROFILE
 app.patch('/api/auth/profile', authenticateToken, async (req, res) => {
@@ -791,7 +823,6 @@ app.patch('/api/auth/profile', authenticateToken, async (req, res) => {
       username,
       experience_level,
       goals,
-      weekly_workout_days,
       unit_preference,
     } = req.body;
 
@@ -845,19 +876,6 @@ app.patch('/api/auth/profile', authenticateToken, async (req, res) => {
         return res.status(400).json({ error: 'Invalid fitness goals' });
       }
       data.goals = goals;
-    }
-
-    if (weekly_workout_days !== undefined) {
-      if (
-        !Number.isInteger(weekly_workout_days) ||
-        weekly_workout_days < 2 ||
-        weekly_workout_days > 6
-      ) {
-        return res.status(400).json({
-          error: 'Weekly workout goal must be between 2 and 6 days',
-        });
-      }
-      data.weekly_workout_days = weekly_workout_days;
     }
 
     if (unit_preference !== undefined) {
@@ -1196,7 +1214,7 @@ app.get(
 const RIVAL_SELECT = {
   id: true,
   unit_preference: true,
-  weekly_workout_days: true,
+  ...REST_DAY_SELECT,
   ...COMPETE_SELECT,
 } satisfies Prisma.UserSelect;
 
@@ -1260,7 +1278,7 @@ async function loadBattle(req: Request, res: Response) {
 
 /** Training consistency of several users, keyed by user id. */
 async function loadConsistency(
-  users: { id: string; weekly_workout_days: number }[],
+  users: { id: string; rest_day_plans: RestDayPlan[] }[],
   timeZone: string
 ) {
   const workouts = await prisma.workoutSession.findMany({
@@ -1278,7 +1296,7 @@ async function loadConsistency(
         workouts
           .filter((workout) => workout.user_id === user.id)
           .map((workout) => workout.completed_at!),
-        user.weekly_workout_days,
+        user.rest_day_plans,
         timeZone
       ),
     ])
@@ -2005,21 +2023,30 @@ app.get(
 );
 
 // GET WORKOUT SUMMARY
-// Every completed workout date, without the sets: enough for streaks and totals.
+// The streak and every completed workout date, without the sets.
 app.get('/api/workouts/summary', authenticateToken, async (req, res) => {
   try {
-    const workouts = await prisma.workoutSession.findMany({
-      where: {
-        user_id: (req as AuthenticatedRequest).authUserId!,
-        completed_at: { not: null },
+    const { workouts, rest_day_plans } = await prisma.user.findUniqueOrThrow({
+      where: { id: (req as AuthenticatedRequest).authUserId! },
+      select: {
+        ...REST_DAY_SELECT,
+        workouts: {
+          where: { completed_at: { not: null } },
+          select: { completed_at: true },
+          orderBy: { completed_at: 'desc' },
+        },
       },
-      select: { completed_at: true },
-      orderBy: { completed_at: 'desc' },
     });
+    const completedAt = workouts.map((workout) => workout.completed_at!);
 
     return res.json({
       total: workouts.length,
-      completed_at: workouts.map((workout) => workout.completed_at),
+      completed_at: completedAt,
+      streak_days: consistency(
+        completedAt,
+        rest_day_plans,
+        parseTimeZone(req.query.tz)
+      ).streak_days,
     });
   } catch (error) {
     console.error('Workout summary error:', error);

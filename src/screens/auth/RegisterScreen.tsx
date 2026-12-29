@@ -14,6 +14,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import * as Device from 'expo-device';
 
+import RestDayPicker from '../../components/RestDayPicker';
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { apiRequest } from '../../lib/api';
@@ -22,7 +23,6 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
 const EXPERIENCE_LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 const TRAINING_GOALS = ['Strength', 'Muscle Gain', 'Fat Loss', 'Endurance', 'General Fitness'];
-const WEEKLY_WORKOUT_GOALS = [2, 3, 4, 5, 6];
 
 export default function RegisterScreen({ navigation }: Props) {
   const [name, setName] = useState('');
@@ -31,7 +31,7 @@ export default function RegisterScreen({ navigation }: Props) {
   const [password, setPassword] = useState('');
   const [experience, setExperience] = useState('Beginner');
   const [goals, setGoals] = useState<string[]>([]);
-  const [weeklyWorkoutGoal, setWeeklyWorkoutGoal] = useState<number | null>(null);
+  const [restDays, setRestDays] = useState<number[]>([]);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -71,8 +71,8 @@ const handleRegister = async () => {
     setError('Password must contain 8-72 characters.');
     return;
   }
-if (weeklyWorkoutGoal === null) {
-  setError('Please select your weekly workout goal.');
+if (restDays.length === 0) {
+  setError('Please choose at least one rest day.');
   return;
 }
   if (goals.length === 0) {
@@ -92,7 +92,7 @@ const result = await apiRequest('/api/auth/register', 'POST', {
   goals,
   terms_accepted: true,
   terms_version: '1.0',
-  weekly_workout_days: weeklyWorkoutGoal,
+  rest_days: restDays,
   deviceName:
     Device.deviceName ||
     Device.modelName ||
@@ -247,38 +247,12 @@ navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
               );
             })}
           </View>
-<Text style={styles.label}>WEEKLY WORKOUT GOAL</Text>
+          <Text style={styles.label}>YOUR REST DAYS *</Text>
+          <Text style={styles.helper}>
+            Which days do you rest each week? They never break your streak.
+          </Text>
+          <RestDayPicker value={restDays} onChange={setRestDays} />
 
-<Text style={styles.helper}>
-  How many days do you plan to train each week?
-</Text>
-
-<View style={styles.weeklyGoalGrid}>
-  {WEEKLY_WORKOUT_GOALS.map((days) => {
-    const selected = weeklyWorkoutGoal === days;
-
-    return (
-      <TouchableOpacity
-        key={days}
-        style={[
-          styles.weeklyGoalOption,
-          selected && styles.selectedOption,
-        ]}
-        onPress={() => setWeeklyWorkoutGoal(days)}
-      >
-        <Text
-          style={[
-            styles.optionText,
-            selected && styles.selectedOptionText,
-          ]}
-        >
-          {days} DAYS
-        </Text>
-      </TouchableOpacity>
-    );
-  })}
-</View>
-    
 <View style={styles.termsContainer}>
   <TouchableOpacity
     activeOpacity={0.8}
@@ -377,21 +351,6 @@ const styles = StyleSheet.create({
   footer: { marginTop: 30, alignItems: 'center', gap: 10 },
   footerText: { color: colors.textMuted, fontSize: 10, letterSpacing: 1.5 },
   loginLink: { color: colors.ember, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
-  weeklyGoalGrid: {
-  flexDirection: 'row',
-  flexWrap: 'wrap',
-  gap: 9,
-},
-
-weeklyGoalOption: {
-  width: '30%',
-  paddingVertical: 14,
-  borderWidth: 1,
-  borderColor: colors.border,
-  borderRadius: 9,
-  alignItems: 'center',
-  backgroundColor: colors.surface,
-},
 termsContainer: {
   flexDirection: 'row',
   alignItems: 'flex-start',
