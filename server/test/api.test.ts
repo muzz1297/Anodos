@@ -2,7 +2,7 @@
 // Skipped unless TEST_DATABASE_URL is set. See the README.
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import { after, before, describe, test } from 'node:test';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -11,6 +11,8 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
   let baseUrl = '';
   let server: Server;
   let prisma: typeof import('../src/app').prisma;
+  let mailServer: Server;
+  const emails: { to: string; from: string; text: string }[] = [];
   let counter = 0;
   const runId = Date.now().toString(36);
 
@@ -18,6 +20,25 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
     process.env.DATABASE_URL = databaseUrl;
     process.env.DIRECT_URL = databaseUrl;
     process.env.JWT_SECRET = 'test-secret';
+
+    // Stands in for the Resend API, so the real client is tested.
+    mailServer = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        emails.push(JSON.parse(body));
+        res.setHeader('Content-Type', 'application/json');
+        res.end('{"id":"test"}');
+      });
+    }).listen(0);
+    await new Promise((resolve) => mailServer.once('listening', resolve));
+    process.env.RESEND_BASE_URL = `http://127.0.0.1:${
+      (mailServer.address() as AddressInfo).port
+    }`;
+    process.env.RESEND_API_KEY = 'test';
+    process.env.EMAIL_FROM = 'ANODOS <no-reply@test.dev>';
+    process.env.EMAIL_TO_CONSOLE = 'false';
+
     process.env.SUPABASE_URL = 'http://localhost:1';
     process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
 
@@ -47,6 +68,7 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
 
   after(async () => {
     server?.close();
+    mailServer?.close();
     await prisma?.$disconnect();
   });
 
@@ -169,6 +191,112 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
       (await call('GET', '/api/auth/me', { token: other })).status,
       401
     );
+  });
+
+  const requestCode = async (email: string) => {
+    const before = emails.length;
+    const { status, data } = await call('POST', '/api/auth/forgot-password', {
+      body: { email },
+    });
+    // The email is sent after the answer.
+    for (let i = 0; i < 40 && emails.length === before; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    return { status, data, email: emails.slice(before)[0] };
+  };
+
+  const codeIn = (email: { text: string }) =>
+    email.text.match(/code is (\S+)/)![1];
+
+  const resetPassword = (email: string, code: string, newPassword: unknown) =>
+    call('POST', '/api/auth/reset-password', {
+      body: { email, code, newPassword },
+    });
+
+  test('a forgotten password can be reset once', async () => {
+    const { email, token } = await register();
+    // The user tried until the login was blocked.
+    for (let i = 0; i < 11; i++) await login(email, 'wrong password');
+    assert.equal((await login(email)).status, 429);
+
+    const sent = await requestCode(email);
+    assert.equal(sent.status, 200);
+    assert.equal(sent.email.to, email);
+    assert.equal(sent.email.from, 'ANODOS <no-reply@test.dev>');
+
+    const code = codeIn(sent.email);
+    assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.equal((await resetPassword(email, code, 'short')).status, 400);
+    assert.equal(
+      (await resetPassword(email, 'AAAA-AAAA', 'brand new pass')).status,
+      400
+    );
+
+    // Typed in lower case without the dash; two taps use it once.
+    const typed = code.replace('-', '').toLowerCase();
+    const results = await Promise.all([
+      resetPassword(email, typed, 'brand new pass'),
+      resetPassword(email, typed, 'brand new pass'),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
+
+    assert.equal((await login(email, 'brand new pass')).status, 200);
+    assert.equal((await login(email)).status, 401);
+    assert.equal((await call('GET', '/api/auth/me', { token })).status, 401);
+  });
+
+  test('reset codes expire, are replaced, and only fit their account', async () => {
+    const [user, other] = [await register(), await register()];
+    const first = codeIn((await requestCode(user.email)).email);
+    const second = codeIn((await requestCode(user.email)).email);
+    const reset = (email: string, code: string) =>
+      resetPassword(email, code, 'brand new pass').then((r) => r.status);
+
+    assert.equal(await reset(user.email, first), 400);
+    assert.equal(await reset(other.email, second), 400);
+
+    await prisma.user.update({
+      where: { id: user.user.id },
+      data: { password_reset_expires_at: new Date(Date.now() - 1000) },
+    });
+    assert.equal(await reset(user.email, second), 400);
+
+    const stored = await prisma.user.findUniqueOrThrow({
+      where: { id: user.user.id },
+    });
+    assert.ok(!stored.password_reset_token_hash!.includes(second.slice(0, 4)));
+  });
+
+  test('changing the password cancels a pending reset code', async () => {
+    const { email, token } = await register();
+    const code = codeIn((await requestCode(email)).email);
+    await call('PATCH', '/api/auth/change-password', {
+      token,
+      body: { currentPassword: PASSWORD, newPassword: 'a new password' },
+    });
+    assert.equal((await resetPassword(email, code, 'attacker pass')).status, 400);
+  });
+
+  test('forgot password does not reveal accounts or flood inboxes', async () => {
+    const { email } = await register();
+    const known = await requestCode(email);
+    const unknown = await requestCode(`nobody${runId}@test.dev`);
+
+    assert.deepEqual(known.data, unknown.data);
+    assert.equal(known.status, unknown.status);
+    assert.equal(unknown.email, undefined);
+
+    await requestCode(email);
+    await requestCode(email);
+    assert.equal((await requestCode(email)).status, 429);
+  });
+
+  test('without email settings the user is told', async () => {
+    const { email } = await register();
+    delete process.env.RESEND_API_KEY;
+    const { status } = await requestCode(email);
+    process.env.RESEND_API_KEY = 'test';
+    assert.equal(status, 503);
   });
 
   test('expired sessions are not listed as active', async () => {

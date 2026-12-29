@@ -3,6 +3,13 @@ import 'dotenv/config';
 import multer from 'multer';
 import { COMPETE_SELECT, competeStatus } from './lib/compete';
 import { consistency, parseTimeZone } from './lib/consistency';
+import {
+  canSendEmail,
+  createResetCode,
+  hashResetCode,
+  RESET_CODE_MINUTES,
+  sendResetCode,
+} from './lib/passwordReset';
 import { supabaseAdmin } from './lib/supabase';
 import {
   bestLifts,
@@ -46,6 +53,12 @@ const TOO_MANY_ATTEMPTS = {
   code: 'RATE_LIMITED',
 };
 
+const requestEmail = (req: Request) =>
+  String(req.body?.email ?? '').trim().toLowerCase();
+
+const loginKey = (req: Request) =>
+  `${ipKeyGenerator(req.ip ?? '')}|${requestEmail(req)}`;
+
 // Only failed logins count, per account and network.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -54,10 +67,35 @@ const loginLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: TOO_MANY_ATTEMPTS,
-  keyGenerator: (req) =>
-    `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.email ?? '')
-      .trim()
-      .toLowerCase()}`,
+  keyGenerator: loginKey,
+});
+
+// Stops anyone from flooding an inbox, whatever network they use.
+const resetEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: TOO_MANY_ATTEMPTS,
+  keyGenerator: requestEmail,
+});
+
+const resetNetworkLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: TOO_MANY_ATTEMPTS,
+});
+
+const resetCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: TOO_MANY_ATTEMPTS,
+  keyGenerator: loginKey,
 });
 
 const registerLimiter = rateLimit({
@@ -430,7 +468,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
 
     if (!user.password_hash) {
       return res.status(401).json({
-        error: 'This account needs password setup. Please register a new account.',
+        error: 'This account has no password yet. Use "Forgot password" to set one.',
       });
     }
 
@@ -486,6 +524,128 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
     return res.status(500).json({
       error: 'Unable to log in',
     });
+  }
+});
+
+// SEND A PASSWORD RESET CODE
+app.post(
+  '/api/auth/forgot-password',
+  resetNetworkLimiter,
+  resetEmailLimiter,
+  async (req, res) => {
+    try {
+      const email = requestEmail(req);
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return res.status(400).json({ error: 'Invalid email address' });
+      }
+
+      if (!canSendEmail()) {
+        console.error('Password reset: RESEND_API_KEY or EMAIL_FROM is missing');
+        return res.status(503).json({
+          error: 'Password reset is not available right now.',
+        });
+      }
+
+      const code = createResetCode();
+      const { count } = await prisma.user.updateMany({
+        where: { email },
+        data: {
+          password_reset_token_hash: hashResetCode(code, String(JWT_SECRET)),
+          password_reset_expires_at: new Date(
+            Date.now() + RESET_CODE_MINUTES * 60 * 1000
+          ),
+        },
+      });
+
+      // Not awaited: a slower answer would reveal that the account exists.
+      if (count > 0) {
+        sendResetCode(email, code).catch((error) =>
+          console.error('Password reset email error:', error)
+        );
+      }
+
+      return res.json({
+        message: 'If an account uses this email, a code is on its way.',
+      });
+    } catch (error) {
+      console.error('Forgot password error:', error);
+
+      return res.status(500).json({ error: 'Unable to reset password' });
+    }
+  }
+);
+
+// SET A NEW PASSWORD WITH A RESET CODE
+app.post('/api/auth/reset-password', resetCodeLimiter, async (req, res) => {
+  try {
+    const { code, newPassword } = req.body;
+
+    if (typeof code !== 'string' || !code.trim()) {
+      return res.status(400).json({ error: 'Enter the code from the email' });
+    }
+
+    if (
+      typeof newPassword !== 'string' ||
+      newPassword.length < 8 ||
+      Buffer.byteLength(newPassword) > 72
+    ) {
+      return res.status(400).json({
+        error: 'New password must contain between 8 and 72 characters',
+      });
+    }
+
+    const validCode = {
+      email: requestEmail(req),
+      password_reset_token_hash: hashResetCode(code, String(JWT_SECRET)),
+      password_reset_expires_at: { gt: new Date() },
+    };
+    const user = await prisma.user.findFirst({
+      where: validCode,
+      select: { id: true },
+    });
+    const passwordHash = user && (await bcrypt.hash(newPassword, 12));
+
+    // Checks the code again while using it up, so it works only once.
+    const changed =
+      user &&
+      (await prisma.$transaction(async (tx) => {
+        const { count } = await tx.user.updateMany({
+          where: { id: user.id, ...validCode },
+          data: {
+            password_hash: passwordHash,
+            password_reset_token_hash: null,
+            password_reset_expires_at: null,
+            session_version: { increment: 1 },
+          },
+        });
+
+        if (count === 0) return false;
+
+        // Whoever knew the old password is logged out everywhere.
+        await tx.deviceSession.updateMany({
+          where: { user_id: user.id, revoked_at: null },
+          data: { revoked_at: new Date() },
+        });
+
+        return true;
+      }));
+
+    if (!changed) {
+      return res.status(400).json({
+        error: 'This code is wrong or has expired. You can request a new one.',
+        code: 'RESET_CODE_INVALID',
+      });
+    }
+
+    // Forgotten-password attempts must not block the login that follows.
+    loginLimiter.resetKey(loginKey(req));
+
+    return res.json({ message: 'Password changed. You can log in now.' });
+  } catch (error) {
+    console.error('Reset password error:', error);
+
+    return res.status(500).json({ error: 'Unable to reset password' });
   }
 });
 
@@ -898,6 +1058,8 @@ app.patch('/api/auth/change-password', authenticateToken, passwordChangeLimiter,
         where: { id: userId },
         data: {
           password_hash: newPasswordHash,
+          password_reset_token_hash: null,
+          password_reset_expires_at: null,
         },
       }),
       prisma.deviceSession.updateMany({

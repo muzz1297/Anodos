@@ -17,6 +17,7 @@ import type { CompeteAccess } from '../lib/compete';
 import { useWorkoutStore } from '../store/workoutStore';
 import WelcomeScreen from '../screens/onboarding/WelcomeScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
+import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
 import MainTabsScreen from '../screens/train/MainTabsScreen';
 import WorkoutScreen from '../screens/train/WorkoutScreen';
@@ -46,7 +47,8 @@ export type Rival = {
 
 export type RootStackParamList = {
   Welcome: undefined;
-  Login: undefined;
+  Login: { email: string; notice: string } | undefined;
+  ForgotPassword: { email: string };
   Register: undefined;
   Onboarding: undefined;
   MainTabs: undefined;
@@ -173,6 +175,7 @@ export default function RootNavigator() {
         <Stack.Screen name="Welcome" component={WelcomeScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Register" component={RegisterScreen} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         <Stack.Screen
           name="MainTabs"
           component={MainTabsScreen}
