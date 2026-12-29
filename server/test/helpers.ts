@@ -12,6 +12,7 @@ export let baseUrl = '';
 let server: Server;
 let mailServer: Server;
 let pushServer: Server;
+let billingServer: Server;
 let counter = 0;
 
 export let prisma: typeof import('../src/app').prisma;
@@ -23,6 +24,9 @@ export const pushes: {
   channelId: string;
   data: { screen: string };
 }[] = [];
+/** What the fake RevenueCat answers: end dates per user, or an error code. */
+export const billing = new Map<string, (number | null)[] | number>();
+export const WEBHOOK_AUTH = 'webhook-password';
 // Test files run in their own processes, at the same time.
 export const runId = `${Date.now().toString(36)}${process.pid.toString(36)}`;
 
@@ -73,6 +77,31 @@ const start = async () => {
     (pushServer.address() as AddressInfo).port
   }`;
 
+  // Stands in for RevenueCat.
+  billingServer = createServer((req, res) => {
+    const [, userId] =
+      req.url!.match(/^\/projects\/proj\/customers\/(.+)\/active_entitlements$/) ??
+      [];
+    const answer = billing.get(userId) ?? 404;
+    const allowed = req.headers.authorization === 'Bearer sk_test';
+    res.statusCode = !allowed ? 401 : typeof answer === 'number' ? answer : 200;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(
+      JSON.stringify({
+        items: Array.isArray(answer)
+          ? answer.map((expires_at) => ({ entitlement_id: 'entl1', expires_at }))
+          : undefined,
+      })
+    );
+  }).listen(0);
+  await new Promise((resolve) => billingServer.once('listening', resolve));
+  process.env.REVENUECAT_API_URL = `http://127.0.0.1:${
+    (billingServer.address() as AddressInfo).port
+  }`;
+  process.env.REVENUECAT_SECRET_KEY = 'sk_test';
+  process.env.REVENUECAT_PROJECT_ID = 'proj';
+  process.env.REVENUECAT_WEBHOOK_AUTH = WEBHOOK_AUTH;
+
   process.env.SUPABASE_URL = 'http://localhost:1';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
 
@@ -107,6 +136,7 @@ const stop = async () => {
   server?.close();
   mailServer?.close();
   pushServer?.close();
+  billingServer?.close();
   await prisma?.$disconnect();
 };
 

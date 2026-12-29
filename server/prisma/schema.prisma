@@ -20,7 +20,10 @@ model User {
   unit_preference             String           @default("kg")
   compete_trial_started_at    DateTime?
   compete_trial_consumed      Boolean          @default(false)
+  // "active" while RevenueCat says so. See lib/subscription.ts.
   compete_subscription_status String           @default("none")
+  // End of the paid period. Null: no end.
+  compete_subscription_ends_at DateTime?
   created_at                  DateTime         @default(now())
   password_hash               String?
   session_version             Int              @default(0)
