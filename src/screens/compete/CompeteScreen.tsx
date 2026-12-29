@@ -15,6 +15,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import ActivityItem from '../../components/ActivityItem';
+import type { Activity } from '../../lib/activity';
 import { apiRequest } from '../../lib/api';
 import type { Challenge } from '../../lib/challenges';
 import {
@@ -44,6 +46,7 @@ const [loadingRivals, setLoadingRivals] = useState(true);
 const [rivalsError, setRivalsError] = useState('');
 
 const [challenges, setChallenges] = useState<Challenge[] | null>(null);
+const [activity, setActivity] = useState<Activity[]>([]);
 const [compete, setCompete] = useState<CompeteStatus | null>(null);
 const [startingTrial, setStartingTrial] = useState(false);
 
@@ -51,15 +54,17 @@ const loadRivals = useCallback(async () => {
   try {
     setRivalsError('');
 
-    const [profile, response, challengeResponse] = await Promise.all([
+    const [profile, response, challengeResponse, feed] = await Promise.all([
       apiRequest('/api/auth/me'),
       apiRequest('/api/friends'),
       apiRequest('/api/challenges'),
+      apiRequest('/api/activity?limit=3'),
     ]);
 
     setCompete(profile.user.compete);
     setRivals(response.friends);
     setChallenges(challengeResponse.challenges);
+    setActivity(feed.activity);
   } catch (error) {
     console.warn('Failed to load rivals:', error);
     setRivalsError('Unable to load your gym circle.');
@@ -355,33 +360,25 @@ return (
             <Text style={styles.sectionIcon}>✦</Text>
           </View>
 
-          <View style={styles.activityCard}>
-            <View style={styles.activityHeader}>
-              <View style={styles.activityIcon}>
-                <Text style={styles.activityEmoji}>✦</Text>
-              </View>
-              <View style={styles.activityInfo}>
-                <Text style={styles.activityTitle}>
-                  THE ARENA STARTS HERE
-                </Text>
-                <Text style={styles.activitySubtitle}>
-                  Every rep has a story.
-                </Text>
-              </View>
-            </View>
+          {activity.map((item) => (
+            <ActivityItem key={item.id} activity={item} />
+          ))}
 
-            <Text style={styles.activityDescription}>
-              Your rivals' workouts, personal records,
-              challenges and achievements will appear here.
-            </Text>
-
-            <View style={styles.activityFooter}>
-              <View style={styles.liveDot} />
-              <Text style={styles.footerText}>
-                BUILT AROUND YOUR CONNECTIONS
+          <TouchableOpacity
+            style={styles.activityCard}
+            activeOpacity={0.8}
+            onPress={() => navigation.navigate('Activity')}
+          >
+            {activity.length === 0 && (
+              <Text style={styles.activityDescription}>
+                See when your friends train and which records they beat. You
+                choose whether they see yours.
               </Text>
-            </View>
-          </View>
+            )}
+            <Text style={styles.viewAll}>
+              {activity.length > 0 ? 'SEE ALL ACTIVITY →' : 'OPEN ACTIVITY →'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* PREMIUM CTA */}
@@ -687,62 +684,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 17,
   },
-  activityHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  activityIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: C.orangeSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  activityEmoji: {
-    color: C.orange,
-    fontSize: 20,
-  },
-  activityInfo: {
-    flex: 1,
-  },
-  activityTitle: {
-    color: C.white,
-    fontSize: 12,
-    fontWeight: '900',
-  },
-  activitySubtitle: {
-    color: C.muted,
-    fontSize: 10,
-    marginTop: 5,
-  },
   activityDescription: {
     color: C.muted,
     fontSize: 11,
     lineHeight: 19,
-    marginTop: 16,
-  },
-  activityFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: C.border,
-    paddingTop: 14,
-    marginTop: 16,
-  },
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: C.orange,
-    marginRight: 8,
-  },
-  footerText: {
-    color: C.muted,
-    fontSize: 8,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    marginBottom: 14,
   },
   premiumCard: {
     backgroundColor: '#171B27',

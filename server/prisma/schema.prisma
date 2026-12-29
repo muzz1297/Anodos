@@ -34,6 +34,8 @@ model User {
   connections_b               Connection[]     @relation("B")
   workouts                    WorkoutSession[]
   personal_records            PersonalRecord[]
+  // Friends see workouts completed after this. Null: nothing is shared.
+  activity_shared_since       DateTime?
   // Only used until the user has chosen their rest days.
   weekly_workout_days         Int              @default(4)
   rest_day_plans              RestDayPlan[]
@@ -137,6 +139,8 @@ model WorkoutExercise {
   workout_session_id String
   exercise_id        String
   order_index        Int     @default(0)
+  // PersonalRecord only keeps the latest best, so the workout remembers this.
+  beat_record        Boolean @default(false)
   notes              String?
 
   workout_session WorkoutSession @relation(fields: [workout_session_id], references: [id], onDelete: Cascade)

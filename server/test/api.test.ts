@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  befriend,
   baseUrl,
   call,
   describeApi,
@@ -229,6 +230,90 @@ describeApi('API', () => {
       data.records.map((r: any) => [r.exercise_id, [r.weight, r.reps]])
     );
     assert.deepEqual(records, { 'bench-press': [100, 8], 'push-ups': [0, 30] });
+  });
+
+  test('the activity feed only shows what people share', async () => {
+    const [me, friend, stranger] = [
+      await register(),
+      await register(),
+      await register(),
+    ];
+    await befriend(me, friend);
+
+    const feed = async (who: typeof me, query = '') =>
+      (await call('GET', `/api/activity${query}`, { token: who.token })).data;
+    const share = (who: typeof me, enabled: unknown) =>
+      call('PATCH', '/api/auth/activity-sharing', {
+        token: who.token,
+        body: { enabled },
+      });
+    let count = 0;
+    const train = async (who: typeof me, weight: number, minutesAgo = 0) => {
+      const completed = Date.now() - minutesAgo * 60 * 1000;
+      const { status } = await call('POST', '/api/workouts/sync', {
+        token: who.token,
+        body: {
+          ...workout(`${runId}-feed${count++}`, [
+            {
+              exerciseId: 'bench-press',
+              sets: [
+                set(weight, 5),
+                { ...set(weight + 50, 5), isCompleted: false, notes: 'secret' },
+              ],
+            },
+          ]),
+          started_at: new Date(completed - 45 * 60 * 1000),
+          completed_at: new Date(completed),
+        },
+      });
+      assert.equal(status, 201);
+    };
+
+    // Private until it is turned on, and then only from that moment.
+    await train(friend, 60);
+    assert.deepEqual(await feed(me), {
+      sharing: false,
+      has_friends: true,
+      activity: [],
+      next: null,
+    });
+    assert.equal((await share(friend, 'yes')).status, 400);
+    for (const who of [friend, stranger]) await share(who, true);
+    assert.equal((await feed(friend)).sharing, true);
+    await train(friend, 55);
+    await train(friend, 80);
+    await train(friend, 90);
+    await train(friend, 95, -60);
+    await train(stranger, 70);
+    // Turning it on again must not hide anything.
+    await share(friend, true);
+
+    const { activity } = await feed(me);
+    assert.deepEqual(
+      activity.map(({ records }: any) =>
+        records.map(({ weight, reps }: any) => [weight, reps])
+      ),
+      // 80 kg is still shown as a record, although it was beaten later.
+      [[[90, 5]], [[80, 5]], []]
+    );
+    assert.equal(activity[0].user.username, friend.user.username);
+    assert.equal(activity[0].is_me, false);
+    assert.equal(activity[0].exercise_count, 1);
+    assert.equal(activity[0].set_count, 1);
+    for (const hidden of ['secret', 'email', friend.user.id]) {
+      assert.ok(!JSON.stringify(activity).includes(hidden), hidden);
+    }
+
+    // Pages join up without gaps or repeats.
+    const first = await feed(me, '?limit=2');
+    const second = await feed(me, `?limit=2&before=${first.next}`);
+    assert.deepEqual([...first.activity, ...second.activity], activity);
+    assert.equal(second.next, null);
+
+    // The friend sees their own, and stopping hides everything at once.
+    assert.equal((await feed(friend)).activity[0].is_me, true);
+    await share(friend, false);
+    assert.deepEqual((await feed(me)).activity, []);
   });
 
   test('invalid workouts are a 400 with a reason', async () => {
