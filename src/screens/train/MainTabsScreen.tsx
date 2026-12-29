@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 
 import { colors, radii } from '../../theme';
-import { apiRequest } from '../../lib/api';import {
+import { apiRequest } from '../../lib/api';
+import {
   evaluateWorkoutPRs,
   calculateE1RM,
   type ExistingPRBests,
@@ -204,12 +205,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'MainTabs'>;
 export default function MainTabsScreen({ navigation }: Props) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('TRAIN');
 
-  const completedWorkouts = useWorkoutStore(
-    (state) => state.completedWorkouts
-  );
-
-  // Cloud history is the primary dashboard source when the request succeeds.
-  // Local completed workouts remain available if the user is offline.
+// Authenticated cloud history is the only dashboard history source.
   const [cloudWorkouts, setCloudWorkouts] = useState<DashboardWorkout[] | null>(null);
   const [weeklyWorkoutGoal, setWeeklyWorkoutGoal] = useState(4);
   const [monthlyPRCount, setMonthlyPRCount] = useState(0);
@@ -239,8 +235,8 @@ export default function MainTabsScreen({ navigation }: Props) {
                 );
         if (isMounted) setCloudWorkouts(normalized);
       } catch (error) {
-        console.warn('Could not load cloud workout history; showing local history.', error);
-        if (isMounted) setCloudWorkouts(null);
+        console.warn('Could not load account workout history.', error);
+if (isMounted) setCloudWorkouts([]);
       }
     };
 
@@ -291,7 +287,11 @@ export default function MainTabsScreen({ navigation }: Props) {
     try {
       const response = await apiRequest('/api/auth/me');
       const days = Number(response?.user?.weekly_workout_days);
+const unit = response?.user?.unit_preference;
 
+if (isMounted && (unit === 'kg' || unit === 'lb')) {
+  useWorkoutStore.getState().setUnitPreference(unit);
+}
       if (isMounted && Number.isFinite(days) && days >= 2 && days <= 6) {
         setWeeklyWorkoutGoal(days);
       }
@@ -307,20 +307,13 @@ export default function MainTabsScreen({ navigation }: Props) {
   };
 }, []);
   const dashboardWorkouts = useMemo(() => {
-    if (cloudWorkouts === null) return completedWorkouts;
+  if (cloudWorkouts === null) return [];
 
-    // Keep legacy/local sessions too, while avoiding the same synced session twice.
-    const cloudKeys = new Set(
-      cloudWorkouts.flatMap((workout) => [workout.id, (workout as any).clientId].filter(Boolean))
-    );
-   const localOnly = completedWorkouts.filter(
-      (workout: any) => !cloudKeys.has(workout.id) && !cloudKeys.has(workout.clientId)
-    );
+  return [...cloudWorkouts].sort(
+    (a, b) => b.completedAt - a.completedAt
+  );
+}, [cloudWorkouts]);
 
-    return [...cloudWorkouts, ...localOnly].sort(
-      (a, b) => b.completedAt - a.completedAt
-    );
-  }, [cloudWorkouts, completedWorkouts]);
   const isWorkoutActive = useWorkoutStore((state) => state.isActive);
   const workoutType = useWorkoutStore((state) => state.workoutType);
   const startWorkout = useWorkoutStore((state) => state.startWorkout);
@@ -1131,5 +1124,5 @@ settingsButton: {
   borderColor: '#F26A3D',
   alignItems: 'center',
   justifyContent: 'center',
-},
+},             
 });

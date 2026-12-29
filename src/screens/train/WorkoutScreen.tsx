@@ -240,8 +240,13 @@ useEffect(() => {
                   'WORKOUT SYNC PAYLOAD:',
                    JSON.stringify(workoutSnapshot.exercises, null, 2)
                          );
-              await apiRequest('/api/workouts/sync', 'POST', {
-                client_id: savedWorkout.id,
+           console.log('WORKOUT UNIT CHECK:', {
+  selectedUnit: workoutSnapshot.unitPreference,
+  firstSetWeight: workoutSnapshot.exercises[0]?.sets[0]?.weight,
+});
+
+await apiRequest('/api/workouts/sync', 'POST', {
+  client_id: savedWorkout.id,
                 workout_type: workoutSnapshot.workoutType,
                 unit_preference: workoutSnapshot.unitPreference,
                 started_at: new Date(

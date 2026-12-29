@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { useWorkoutStore } from '../../store/workoutStore';
 import { API_BASE_URL } from '../../lib/api';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -36,6 +37,18 @@ type PersonalRecord = {
 };
 
 export default function ProfileScreen() {
+  const currentUnit = useWorkoutStore(
+    (state) => state.unitPreference
+  );
+
+  const formatPRWeight = (weight: number) => {
+    const converted =
+      currentUnit === 'lb'
+        ? weight * 2.2046226218
+        : weight;
+
+    return converted.toFixed(1);
+  };
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workoutCount, setWorkoutCount] = useState(0);
   const [records, setRecords] = useState<PersonalRecord[]>([]);
@@ -170,7 +183,18 @@ const chooseProfilePhoto = async () => {
 
         if (!isMounted) return;
 
-        setProfile(profileResponse?.user ?? null);
+       const userProfile = profileResponse?.user ?? null;
+
+setProfile(userProfile);
+
+if (
+  userProfile?.unit_preference === 'kg' ||
+  userProfile?.unit_preference === 'lb'
+) {
+  useWorkoutStore
+    .getState()
+    .setUnitPreference(userProfile.unit_preference);
+}
 
         const workouts = Array.isArray(historyResponse?.workouts)
           ? historyResponse.workouts
@@ -379,8 +403,8 @@ const chooseProfilePhoto = async () => {
               </View>
 
               <Text style={styles.recordWeight}>
-                {record.weight} kg
-              </Text>
+  {formatPRWeight(Number(record.weight))} {currentUnit}
+</Text>
               <Text style={styles.recordReps}>× {record.reps}</Text>
             </View>
           ))
@@ -391,7 +415,18 @@ const chooseProfilePhoto = async () => {
   visible={editVisible}
   profile={profile}
   onClose={() => setEditVisible(false)}
-  onSaved={(updatedProfile) => setProfile(updatedProfile)}
+ onSaved={(updatedProfile) => {
+  setProfile(updatedProfile);
+
+  if (
+    updatedProfile.unit_preference === 'kg' ||
+    updatedProfile.unit_preference === 'lb'
+  ) {
+    useWorkoutStore
+      .getState()
+      .setUnitPreference(updatedProfile.unit_preference);
+  }
+}}
 />
 </View>
 );

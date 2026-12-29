@@ -1,4 +1,4 @@
-
+import { useWorkoutStore } from '../../store/workoutStore';
 import React from 'react';
 import {
   SafeAreaView,
@@ -25,6 +25,33 @@ export default function WorkoutDetailsScreen({
 }: Props) {
   const workout = route.params.workout;
 
+  const currentUnit = useWorkoutStore(
+    (state) => state.unitPreference
+  );
+
+
+ const recordedUnit: 'kg' | 'lb' =
+  workout.unitPreference === 'lb' ||
+  workout.unit_preference === 'lb'
+    ? 'lb'
+    : 'kg';
+
+const convertWeight = (value: string | number) => {
+  const weight = Number(value);
+
+  if (!Number.isFinite(weight)) return '—';
+
+  if (recordedUnit === currentUnit) {
+    return Number(weight.toFixed(2)).toString();
+  }
+
+  const converted =
+    recordedUnit === 'kg'
+      ? weight * 2.2046226218
+      : weight / 2.2046226218;
+
+  return Number(converted.toFixed(2)).toString();
+};
   const completedSets = workout.exercises.reduce(
     (total: number, exercise: any) =>
       total +
@@ -32,28 +59,28 @@ export default function WorkoutDetailsScreen({
     0
   );
 
-  const totalVolume = workout.exercises.reduce(
-    (total: number, exercise: any) => {
-      if (exercise.isBodyweight) return total;
+const totalVolume = workout.exercises.reduce(
+  (total: number, exercise: any) => {
+    if (exercise.isBodyweight) return total;
 
-      return (
-        total +
-        exercise.sets.reduce((setTotal: number, set: any) => {
-          if (!set.isCompleted) return setTotal;
+    return (
+      total +
+      exercise.sets.reduce((setTotal: number, set: any) => {
+        if (!set.isCompleted) return setTotal;
 
-          const weight = Number(set.weight);
-          const reps = Number(set.reps);
+        const weight = Number(convertWeight(set.weight));
+        const reps = Number(set.reps);
 
-          if (!Number.isFinite(weight) || !Number.isFinite(reps)) {
-            return setTotal;
-          }
+        if (!Number.isFinite(weight) || !Number.isFinite(reps)) {
+          return setTotal;
+        }
 
-          return setTotal + weight * reps;
-        }, 0)
-      );
-    },
-    0
-  );
+        return setTotal + weight * reps;
+      }, 0)
+    );
+  },
+  0
+);
 
   const formatDate = (date: string | number) => {
     return new Date(date).toLocaleString();
@@ -106,8 +133,7 @@ export default function WorkoutDetailsScreen({
               {Math.round(totalVolume).toLocaleString()}
             </Text>
             <Text style={styles.unit}>
-              {workout.unitPreference ?? 'kg'} × reps
-            </Text>
+             {currentUnit} × reps            </Text>
           </View>
         </View>
 
@@ -134,7 +160,7 @@ export default function WorkoutDetailsScreen({
                 <Text style={styles.valueColumn}>
                   {exercise.isBodyweight
                     ? 'Bodyweight'
-                    : `${set.weight || '—'} ${workout.unitPreference ?? 'kg'}`}
+                    : `${convertWeight(set.weight)} ${currentUnit}`}
                 </Text>
 
                 <Text style={styles.valueColumn}>

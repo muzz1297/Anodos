@@ -26,7 +26,10 @@ model User {
   session_version             Int              @default(0)
   password_reset_token_hash   String?
   password_reset_expires_at   DateTime?
+  terms_version               String?
+  terms_accepted_at             DateTime?
   device_sessions             DeviceSession[]
+  push_tokens                 PushToken[]
   connections_a               Connection[]     @relation("A")
   connections_b               Connection[]     @relation("B")
   workouts                    WorkoutSession[]
@@ -149,4 +152,18 @@ model DeviceSession {
 
   @@index([user_id])
   @@index([session_id])
+}
+
+model PushToken {
+  id              String   @id @default(uuid())
+  user_id         String
+  expo_push_token String   @unique
+  platform        String
+  device_name     String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
 }

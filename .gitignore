@@ -1,6 +1,26 @@
+# Dependencies
 node_modules/
+server/node_modules/
+
+# Expo
 .expo/
 dist/
-.env
-server/node_modules/
+web-build/
+
+# Build output
 server/dist/
+build/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+server/.env
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

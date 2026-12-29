@@ -1,4 +1,6 @@
 
+import { useWorkoutStore } from '../../store/workoutStore';
+
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -26,12 +28,24 @@ export default function SettingsScreen({ navigation }: Props) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [editVisible, setEditVisible] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const setWorkoutUnit = useWorkoutStore(
+  (state) => state.setUnitPreference
+);
 
   useEffect(() => {
     const loadProfile = async () => {
       try {
         const response = await apiRequest('/api/auth/me');
-        setProfile(response?.user ?? null);
+        const loadedProfile = response?.user ?? null;
+
+setProfile(loadedProfile);
+
+if (
+  loadedProfile?.unit_preference === 'kg' ||
+  loadedProfile?.unit_preference === 'lb'
+) {
+  setWorkoutUnit(loadedProfile.unit_preference);
+}
      } catch (error) {
   console.error('SETTINGS PROFILE ERROR:', error);
 
@@ -44,6 +58,7 @@ export default function SettingsScreen({ navigation }: Props) {
     )
   ) {
     await SecureStore.deleteItemAsync('anodos_auth_token');
+    useWorkoutStore.getState().resetForAccount();
 
     navigation.reset({
       index: 0,
@@ -75,7 +90,12 @@ export default function SettingsScreen({ navigation }: Props) {
           onPress: async () => {
             try {
               await SecureStore.deleteItemAsync('anodos_auth_token');
-              resetToWelcome();
+
+// Clear local workout data from the logged-out account.
+useWorkoutStore.getState().resetForAccount();
+
+resetToWelcome();
+
             } catch {
               Alert.alert('Error', 'Unable to log out. Please try again.');
             }
@@ -110,7 +130,10 @@ export default function SettingsScreen({ navigation }: Props) {
                 console.error('TOKEN CLEANUP ERROR:', storageError);
               }
 
-              resetToWelcome();
+              
+              useWorkoutStore.getState().resetForAccount();
+
+resetToWelcome();
             } catch (error) {
               console.error('LOGOUT ALL ERROR:', error);
 
@@ -127,9 +150,58 @@ export default function SettingsScreen({ navigation }: Props) {
     );
   };
 
-  const comingSoon = (feature: string) => {
-    Alert.alert(feature, 'This feature is coming soon to ANODOS.');
-  };
+ const handleWeightUnitChange = () => {
+  const currentUnit = profile?.unit_preference === 'lb' ? 'lb' : 'kg';
+
+  Alert.alert(
+    'WEIGHT UNITS',
+    'Choose your preferred weight measurement.',
+    [
+      {
+        text: `Kilograms (kg)${currentUnit === 'kg' ? ' ✓' : ''}`,
+        onPress: () => saveWeightUnit('kg'),
+      },
+      {
+        text: `Pounds (lb)${currentUnit === 'lb' ? ' ✓' : ''}`,
+        onPress: () => saveWeightUnit('lb'),
+      },
+      {
+        text: 'CANCEL',
+        style: 'cancel',
+      },
+    ],
+  );
+};
+
+const saveWeightUnit = async (unit: 'kg' | 'lb') => {
+  if (!profile) return;
+
+  if (profile.unit_preference === unit) return;
+
+  try {
+    await apiRequest('/api/auth/profile', 'PATCH', {
+      unit_preference: unit,
+    });
+
+   setProfile({
+  ...profile,
+  unit_preference: unit,
+});
+
+setWorkoutUnit(unit);
+    Alert.alert(
+      'PREFERENCE UPDATED',
+      `Your preferred weight unit is now ${unit.toUpperCase()}.`,
+    );
+  } catch (error) {
+    console.error('WEIGHT UNIT UPDATE ERROR:', error);
+
+    Alert.alert(
+      'UPDATE FAILED',
+      'Unable to update your weight preference. Please try again.',
+    );
+  }
+};
 
   const SettingRow = ({
     icon,
@@ -246,11 +318,11 @@ export default function SettingsScreen({ navigation }: Props) {
             <View style={styles.separator} />
 
             <SettingRow
-              icon="⚖️"
-              title="Weight Units"
-              subtitle="Manage kg and lb preferences"
-              onPress={() => comingSoon('Weight Units')}
-            />
+  icon="⚖️"
+  title="Weight Units"
+  subtitle={`Currently using ${profile?.unit_preference === 'lb' ? 'lb (Pounds)' : 'kg (Kilograms)'}`}
+  onPress={handleWeightUnitChange}
+/>
           </View>
         </View>
 
@@ -267,12 +339,12 @@ export default function SettingsScreen({ navigation }: Props) {
 
             <View style={styles.separator} />
 
-            <SettingRow
-              icon="ℹ️"
-              title="About ANODOS"
-              subtitle="Your training. Your record."
-              onPress={() => comingSoon('About ANODOS')}
-            />
+        <SettingRow
+  icon="ℹ️"
+  title="About ANODOS"
+  subtitle="Your training. Your record."
+  onPress={() => navigation.navigate('About')}
+/>
           </View>
         </View>
 
@@ -300,7 +372,12 @@ export default function SettingsScreen({ navigation }: Props) {
     </SafeAreaView>
   );
 }
-
+const comingSoon = (feature: string) => {
+  Alert.alert(
+    feature,
+    'This feature is coming soon to ANODOS.',
+  );
+};
 const styles = StyleSheet.create({
   container: {
     flex: 1,

@@ -2,7 +2,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { DeviceEventEmitter } from 'react-native';
 
-export const API_BASE_URL = 'http://192.168.0.127:8080';
+export const API_BASE_URL = 'http://172.20.10.2:8080';
 
 export async function apiRequest(
   endpoint: string,

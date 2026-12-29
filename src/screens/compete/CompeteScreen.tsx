@@ -1,117 +1,309 @@
 
-import React from 'react';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../navigation/RootNavigator';
+
+import React, { useEffect, useState } from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
+import { apiRequest } from '../../lib/api';
 
-const ORANGE = '#FF713B';
-const BACKGROUND = '#080B14';
-const SURFACE = '#121827';
-const BORDER = '#252F42';
-const MUTED = '#8B95A5';
-
+const C = {
+  bg: '#0B0E14',
+  surface: '#141821',
+surface2: '#1B202C',
+border: '#262C3A',
+  white: '#FFFFFF',
+  muted: '#8B95A5',
+  orange: '#FF713B',
+  orangeSoft: 'rgba(255,113,59,0.12)',
+};
+type Rival = {
+  connectionId: string;
+  friend: {
+    unique_id: string;
+    name: string | null;
+    username: string;
+    experience_level: string | null;
+  };
+  competeAccess: {
+    currentUser: boolean;
+    friend: boolean;
+  } | null;
+};
 export default function CompeteScreen() {
-  return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
+  const navigation =
+  useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+  const [rivals, setRivals] = useState<Rival[]>([]);
+const [loadingRivals, setLoadingRivals] = useState(true);
+const [rivalsError, setRivalsError] = useState('');
+
+const loadRivals = async () => {
+  try {
+    setRivalsError('');
+
+    const response = await apiRequest('/api/friends');
+
+    setRivals(response.friends || []);
+  } catch (error) {
+    console.error('Failed to load rivals:', error);
+    setRivalsError('Unable to load your gym circle.');
+  } finally {
+    setLoadingRivals(false);
+  }
+};
+
+useEffect(() => {
+  loadRivals();
+}, []);
+return (
+  <View style={styles.container}>
+    <ScrollView
+      style={styles.scrollView}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
         {/* HEADER */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>ANODOS / YOUR GYM COMMUNITY</Text>
+            <Text style={styles.eyebrow}>
+              ANODOS / YOUR GYM COMMUNITY
+            </Text>
             <Text style={styles.title}>COMPETE</Text>
             <Text style={styles.subtitle}>
-              THE PEOPLE WHO PUSH YOU
+              YOUR ARENA. YOUR RIVALS.
             </Text>
           </View>
 
-          <View style={styles.headerBadge}>
-            <Text style={styles.headerBadgeText}>⚔</Text>
+          <View style={styles.headerIcon}>
+            <Text style={styles.headerIconText}>⚔</Text>
           </View>
         </View>
 
-        {/* YOUR CIRCLE */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>YOUR CIRCLE</Text>
-
-          <View style={styles.circleCard}>
-            <View style={styles.circleTop}>
-              <View style={styles.circleIcon}>
-                <Text style={styles.circleIconText}>+</Text>
-              </View>
-
-              <View style={styles.circleCopy}>
-                <Text style={styles.circleTitle}>
-                  YOUR PEOPLE. YOUR PACE.
-                </Text>
-                <Text style={styles.circleDescription}>
-                  Connect with your gym friends and turn
-                  consistency into friendly competition.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.cardDivider} />
-
-            <View style={styles.circleBottom}>
-              <Text style={styles.circleBottomText}>
-                CONNECTIONS
+        {/* ARENA OVERVIEW */}
+        <View style={styles.arenaCard}>
+          <View style={styles.arenaTop}>
+            <View>
+              <Text style={styles.cardEyebrow}>
+                YOUR RIVALRY STATUS
               </Text>
-              <Text style={styles.circleBottomValue}>START WITH ONE</Text>
+              <Text style={styles.arenaTitle}>
+                YOUR ARENA
+              </Text>
+            </View>
+            <View style={styles.previewBadge}>
+              <Text style={styles.previewText}>PREVIEW</Text>
             </View>
           </View>
-        </View>
 
-        {/* RIVALRY OVERVIEW */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>RIVALRY OVERVIEW</Text>
-            <Text style={styles.sectionHint}>YOUR COMPETITION</Text>
-          </View>
+          <Text style={styles.arenaDescription}>
+            Your friends. Your competition. Your progress.
+          </Text>
 
           <View style={styles.statsRow}>
-            <View style={styles.statCard}>
-              <Text style={styles.statIcon}>⚔</Text>
-              <Text style={styles.statValue}>—</Text>
-              <Text style={styles.statLabel}>RIVALS</Text>
-            </View>
-
-            <View style={styles.statCard}>
-              <Text style={styles.statIcon}>↗</Text>
-              <Text style={styles.statValue}>—</Text>
-              <Text style={styles.statLabel}>BATTLES</Text>
-            </View>
-
-            <View style={styles.statCard}>
-              <Text style={styles.statIcon}>◎</Text>
-              <Text style={styles.statValue}>—</Text>
-              <Text style={styles.statLabel}>LEADS</Text>
-            </View>
+        {[
+  { value: String(rivals.length), label: 'RIVALS' },
+  { value: '—', label: 'BATTLES' },
+  { value: '—', label: 'LEADS' },
+].map((item) => (
+  <View key={item.label} style={styles.statCard}>
+    <Text style={styles.statValue}>{item.value}</Text>
+    <Text style={styles.statLabel}>{item.label}</Text>
+  </View>
+))}
           </View>
         </View>
 
-        {/* GYM ACTIVITY */}
+        {/* RIVALS */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionLabel}>GYM ACTIVITY</Text>
-            <Text style={styles.sectionHint}>YOUR COMMUNITY</Text>
+            <View>
+              <Text style={styles.sectionTitle}>YOUR RIVALS</Text>
+              <Text style={styles.sectionSubtitle}>
+                THE PEOPLE WHO PUSH YOU
+              </Text>
+            </View>
+            <TouchableOpacity>
+              <Text style={styles.viewAll}>VIEW ALL →</Text>
+            </TouchableOpacity>
+          </View>
+
+          {loadingRivals ? (
+  <View style={styles.rivalCard}>
+    <Text style={styles.rivalDescription}>
+      Loading your gym circle...
+    </Text>
+  </View>
+) : rivalsError ? (
+  <View style={styles.rivalCard}>
+    <Text style={styles.rivalDescription}>{rivalsError}</Text>
+    <TouchableOpacity onPress={loadRivals}>
+      <Text style={styles.viewAll}>TRY AGAIN →</Text>
+    </TouchableOpacity>
+  </View>
+) : rivals.length === 0 ? (
+  <View style={styles.rivalCard}>
+    <View style={styles.rivalTop}>
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>+</Text>
+      </View>
+      <View style={styles.rivalInfo}>
+        <Text style={styles.rivalName}>YOUR GYM CIRCLE</Text>
+        <Text style={styles.rivalDescription}>
+          Connect with friends to start competing.
+        </Text>
+      </View>
+    </View>
+  </View>
+) : (
+  rivals.map((item) => (
+   <TouchableOpacity
+  key={item.connectionId}
+  style={[styles.rivalCard, { marginBottom: 12 }]}
+  activeOpacity={0.85}
+  onPress={() =>
+    navigation.navigate('RivalProfile', {
+      rival: item,
+    })
+  }
+>
+      <View style={styles.rivalTop}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>
+            {(item.friend.name || item.friend.username)
+              .charAt(0)
+              .toUpperCase()}
+          </Text>
+        </View>
+
+        <View style={styles.rivalInfo}>
+          <Text style={styles.rivalName}>
+            {item.friend.name || item.friend.username}
+          </Text>
+
+          <Text style={styles.rivalDescription}>
+            @{item.friend.username}
+          </Text>
+
+          <Text style={styles.rivalDescription}>
+            {item.friend.experience_level || 'Gym member'}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.divider} />
+
+      <View style={styles.rivalBottom}>
+        <Text style={styles.mutedSmall}>
+          RIVALRY COMPARISONS
+        </Text>
+        <Text
+  style={[
+    styles.lockedText,
+    item.competeAccess?.currentUser &&
+    item.competeAccess?.friend && { color: '#45D483' },
+  ]}
+>
+  {item.competeAccess?.currentUser &&
+  item.competeAccess?.friend
+    ? 'ACTIVE'
+    : 'LOCKED'}
+</Text>
+      </View>
+    </TouchableOpacity>
+  ))
+)}
+        </View>
+
+        {/* BATTLE ARENA */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>BATTLE ARENA</Text>
+              <Text style={styles.sectionSubtitle}>
+                PICK YOUR COMPETITION
+              </Text>
+            </View>
+            <Text style={styles.sectionIcon}>⚡</Text>
+          </View>
+
+          <View style={styles.battleGrid}>
+            <TouchableOpacity
+  style={styles.battleCard}
+  activeOpacity={0.8}
+  onPress={() => navigation.navigate('PRBattles')}
+>
+              <View style={styles.battleIcon}>
+                <Text style={styles.battleEmoji}>🏋️</Text>
+              </View>
+              <Text style={styles.battleTitle}>PR BATTLES</Text>
+              <Text style={styles.battleDescription}>
+                Who lifts heavier?
+              </Text>
+              <Text style={styles.battleArrow}>EXPLORE →</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.battleCard} activeOpacity={0.8}>
+              <View style={styles.battleIcon}>
+                <Text style={styles.battleEmoji}>🔥</Text>
+              </View>
+              <Text style={styles.battleTitle}>CONSISTENCY</Text>
+              <Text style={styles.battleDescription}>
+                Who shows up more?
+              </Text>
+              <Text style={styles.battleArrow}>EXPLORE →</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.battleCard} activeOpacity={0.8}>
+              <View style={styles.battleIcon}>
+                <Text style={styles.battleEmoji}>🎯</Text>
+              </View>
+              <Text style={styles.battleTitle}>CHALLENGES</Text>
+              <Text style={styles.battleDescription}>
+                Set a target. Beat it.
+              </Text>
+              <Text style={styles.battleArrow}>EXPLORE →</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.battleCard} activeOpacity={0.8}>
+              <View style={styles.battleIcon}>
+                <Text style={styles.battleEmoji}>📊</Text>
+              </View>
+              <Text style={styles.battleTitle}>LEADERBOARD</Text>
+              <Text style={styles.battleDescription}>
+                See who's leading.
+              </Text>
+              <Text style={styles.battleArrow}>EXPLORE →</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* ACTIVITY FEED */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View>
+              <Text style={styles.sectionTitle}>GYM ACTIVITY</Text>
+              <Text style={styles.sectionSubtitle}>
+                YOUR COMMUNITY IN MOTION
+              </Text>
+            </View>
+            <Text style={styles.sectionIcon}>✦</Text>
           </View>
 
           <View style={styles.activityCard}>
             <View style={styles.activityHeader}>
               <View style={styles.activityIcon}>
-                <Text style={styles.activityIconText}>✦</Text>
+                <Text style={styles.activityEmoji}>✦</Text>
               </View>
-
-              <View style={styles.activityHeading}>
+              <View style={styles.activityInfo}>
                 <Text style={styles.activityTitle}>
-                  THE FEED STARTS HERE
+                  THE ARENA STARTS HERE
                 </Text>
                 <Text style={styles.activitySubtitle}>
                   Every rep has a story.
@@ -120,304 +312,446 @@ export default function CompeteScreen() {
             </View>
 
             <Text style={styles.activityDescription}>
-              Your connections' workouts, personal records,
-              weekly goals and rivalry updates will appear
-              here as your gym community grows.
+              Your rivals' workouts, personal records,
+              challenges and achievements will appear here.
             </Text>
 
             <View style={styles.activityFooter}>
               <View style={styles.liveDot} />
-              <Text style={styles.activityFooterText}>
+              <Text style={styles.footerText}>
                 BUILT AROUND YOUR CONNECTIONS
               </Text>
             </View>
           </View>
         </View>
 
-      
+        {/* PREMIUM CTA */}
+        <View style={styles.premiumCard}>
+          <View style={styles.premiumIcon}>
+            <Text style={styles.premiumEmoji}>⚔</Text>
+          </View>
+
+          <Text style={styles.premiumEyebrow}>
+            TAKE YOUR TRAINING FURTHER
+          </Text>
+          <Text style={styles.premiumTitle}>
+            YOUR RIVALS ARE WAITING.
+          </Text>
+          <Text style={styles.premiumDescription}>
+            Unlock rivalries, battles, challenges and
+            leaderboards with ANODOS COMPETE.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.premiumButton}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.premiumButtonText}>
+              START YOUR FREE MONTH →
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={styles.premiumNote}>
+            First month free. Terms apply.
+          </Text>
+        </View>
+
+        <Text style={styles.bottomText}>
+          BUILT BY DISCIPLINE. PROVEN BY CONSISTENCY.
+        </Text>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: BACKGROUND,
-  },
-
-  content: {
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 28,
-  },
-
+ container: {
+  flex: 1,
+  width: '100%',
+  backgroundColor: '#0B0E14',
+},
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 30,
+    alignItems: 'center',
+    marginBottom: 26,
   },
-
   eyebrow: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1.7,
-    marginBottom: 10,
+    letterSpacing: 1.5,
+    marginBottom: 8,
   },
-
   title: {
-    color: '#FFFFFF',
+    color: C.white,
     fontSize: 34,
     fontWeight: '900',
     letterSpacing: 1.5,
   },
-
   subtitle: {
-    color: MUTED,
-    fontSize: 11,
+    color: C.muted,
+    fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.5,
-    marginTop: 7,
+    marginTop: 6,
   },
-
-  headerBadge: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
+  headerIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    backgroundColor: C.orangeSoft,
+    borderWidth: 1,
+    borderColor: 'rgba(255,113,59,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 113, 59, 0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 113, 59, 0.35)',
   },
-
-  headerBadgeText: {
-    color: ORANGE,
+  headerIconText: {
+    color: C.orange,
     fontSize: 25,
   },
-
-  section: {
-    marginBottom: 28,
-  },
-
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-
-  sectionLabel: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 1.2,
-    marginBottom: 14,
-  },
-
-  sectionHint: {
-    color: MUTED,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
-  },
-
-  circleCard: {
-    backgroundColor: SURFACE,
+  arenaCard: {
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: BORDER,
+    borderColor: C.border,
     borderRadius: 22,
     padding: 18,
+    marginBottom: 30,
   },
-
-  circleTop: {
+  arenaTop: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-
-  circleIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 113, 59, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 113, 59, 0.25)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-
-  circleIconText: {
-    color: ORANGE,
-    fontSize: 28,
-    fontWeight: '500',
-  },
-
-  circleCopy: {
-    flex: 1,
-  },
-
-  circleTitle: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-
-  circleDescription: {
-    color: MUTED,
-    fontSize: 12,
-    lineHeight: 19,
-  },
-
-  cardDivider: {
-    height: 1,
-    backgroundColor: BORDER,
-    marginVertical: 18,
-  },
-
-  circleBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
   },
-
-  circleBottomText: {
-    color: MUTED,
-    fontSize: 10,
+  cardEyebrow: {
+    color: C.muted,
+    fontSize: 9,
     fontWeight: '800',
-    letterSpacing: 1,
+    letterSpacing: 1.2,
   },
-
-  circleBottomValue: {
-    color: ORANGE,
-    fontSize: 10,
+  arenaTitle: {
+    color: C.white,
+    fontSize: 23,
     fontWeight: '900',
-    letterSpacing: 0.7,
+    marginTop: 7,
   },
-
+  previewBadge: {
+    backgroundColor: C.orangeSoft,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  previewText: {
+    color: C.orange,
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  arenaDescription: {
+    color: C.muted,
+    fontSize: 12,
+    marginTop: 8,
+    marginBottom: 18,
+  },
   statsRow: {
     flexDirection: 'row',
     gap: 10,
   },
-
   statCard: {
     flex: 1,
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: BORDER,
-    borderRadius: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 8,
-    alignItems: 'center',
+    backgroundColor: C.surface2,
+    borderRadius: 13,
+    padding: 12,
   },
-
-  statIcon: {
-    color: ORANGE,
-    fontSize: 19,
-    marginBottom: 10,
-  },
-
   statValue: {
-    color: '#FFFFFF',
+    color: C.white,
     fontSize: 23,
     fontWeight: '900',
   },
-
   statLabel: {
-    color: MUTED,
+    color: C.muted,
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 0.8,
+    marginTop: 5,
+  },
+  section: {
+    marginBottom: 30,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  sectionTitle: {
+    color: C.white,
+    fontSize: 14,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  sectionSubtitle: {
+    color: C.muted,
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginTop: 5,
+  },
+  viewAll: {
+    color: C.orange,
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  rivalCard: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    padding: 16,
+  },
+  rivalTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatar: {
+    width: 46,
+    height: 46,
+    borderRadius: 16,
+    backgroundColor: C.orangeSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 13,
+  },
+  avatarText: {
+    color: C.orange,
+    fontSize: 27,
+    fontWeight: '500',
+  },
+  rivalInfo: {
+    flex: 1,
+  },
+  rivalName: {
+    color: C.white,
+    fontSize: 13,
+    fontWeight: '900',
+  },
+  rivalDescription: {
+    color: C.muted,
+    fontSize: 11,
+    marginTop: 5,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: C.border,
+    marginVertical: 16,
+  },
+  rivalBottom: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  mutedSmall: {
+    color: C.muted,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  lockedText: {
+    color: C.orange,
+    fontSize: 9,
+    fontWeight: '900',
+  },
+  sectionIcon: {
+    color: C.orange,
+    fontSize: 21,
+  },
+  battleGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  battleCard: {
+    width: '48%',
+    flexGrow: 1,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 18,
+    padding: 14,
+    minHeight: 155,
+  },
+  battleIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: C.orangeSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  battleEmoji: {
+    fontSize: 18,
+  },
+  battleTitle: {
+    color: C.white,
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.4,
+  },
+  battleDescription: {
+    color: C.muted,
+    fontSize: 10,
     marginTop: 6,
   },
-
-  activityCard: {
-    backgroundColor: SURFACE,
-    borderWidth: 1,
-    borderColor: BORDER,
-    borderRadius: 22,
-    padding: 18,
+  battleArrow: {
+    color: C.orange,
+    fontSize: 9,
+    fontWeight: '900',
+    marginTop: 16,
   },
-
+  activityCard: {
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: 20,
+    padding: 17,
+  },
   activityHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
   },
-
   activityIcon: {
     width: 42,
     height: 42,
     borderRadius: 14,
-    backgroundColor: 'rgba(255, 113, 59, 0.12)',
+    backgroundColor: C.orangeSoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
   },
-
-  activityIconText: {
-    color: ORANGE,
+  activityEmoji: {
+    color: C.orange,
     fontSize: 20,
   },
-
-  activityHeading: {
+  activityInfo: {
     flex: 1,
   },
-
   activityTitle: {
-    color: '#FFFFFF',
-    fontSize: 13,
+    color: C.white,
+    fontSize: 12,
     fontWeight: '900',
-    letterSpacing: 0.5,
   },
-
   activitySubtitle: {
-    color: MUTED,
-    fontSize: 11,
+    color: C.muted,
+    fontSize: 10,
     marginTop: 5,
   },
-
   activityDescription: {
-    color: MUTED,
-    fontSize: 12,
-    lineHeight: 20,
+    color: C.muted,
+    fontSize: 11,
+    lineHeight: 19,
+    marginTop: 16,
   },
-
   activityFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 18,
-    paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: BORDER,
+    borderTopColor: C.border,
+    paddingTop: 14,
+    marginTop: 16,
   },
-
   liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: ORANGE,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: C.orange,
     marginRight: 8,
   },
-
-  activityFooterText: {
-    color: MUTED,
-    fontSize: 9,
+  footerText: {
+    color: C.muted,
+    fontSize: 8,
     fontWeight: '800',
     letterSpacing: 0.8,
   },
-
-  footer: {
-    color: '#596477',
+  premiumCard: {
+    backgroundColor: '#171B27',
+    borderWidth: 1,
+    borderColor: 'rgba(255,113,59,0.35)',
+    borderRadius: 22,
+    padding: 20,
+    alignItems: 'center',
+    marginBottom: 25,
+  },
+  premiumIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: C.orangeSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 15,
+  },
+  premiumEmoji: {
+    color: C.orange,
+    fontSize: 23,
+  },
+  premiumEyebrow: {
+    color: C.orange,
     fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 1.3,
+  },
+  premiumTitle: {
+    color: C.white,
+    fontSize: 19,
+    fontWeight: '900',
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  premiumDescription: {
+    color: C.muted,
+    fontSize: 11,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  premiumButton: {
+    backgroundColor: C.orange,
+    borderRadius: 12,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
+    width: '100%',
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  premiumButtonText: {
+    color: '#080B14',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
+  premiumNote: {
+    color: C.muted,
+    fontSize: 9,
+    marginTop: 12,
+  },
+  bottomText: {
+    color: '#596477',
+    fontSize: 8,
     fontWeight: '800',
     letterSpacing: 1,
     textAlign: 'center',
-    marginTop: 4,
-    marginBottom: 18,
   },
+scrollView: {
+  flex: 1,
+  width: '100%',
+  backgroundColor: '#0B0E14',
+},
+
+content: {
+  flexGrow: 1,
+  width: '100%',
+  backgroundColor: '#0B0E14',
+  paddingHorizontal: 0,
+  paddingTop: 18,
+  paddingBottom: 40,  
+},
 });

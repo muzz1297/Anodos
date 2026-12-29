@@ -1,4 +1,6 @@
 
+import { useWorkoutStore } from '../../store/workoutStore';
+
 import React, { useState } from 'react';
 import {
   View,
@@ -36,6 +38,7 @@ export default function RegisterScreen({ navigation }: Props) {
   const [weeklyWorkoutGoal, setWeeklyWorkoutGoal] = useState<number | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
 
   const toggleGoal = (goal: string) => {
     setGoals((current) =>
@@ -47,6 +50,10 @@ export default function RegisterScreen({ navigation }: Props) {
 
 const handleRegister = async () => {
   setError('');
+  if (!termsAccepted) {
+  setError('You must accept the Terms & Conditions to create an account.');
+  return;
+}
 
   if (!name.trim() || !email.trim() || !username.trim() || !password) {
     setError('Please complete all required fields.');
@@ -84,6 +91,8 @@ const result = await apiRequest('/api/auth/register', 'POST', {
   password,
   experience_level: experience,
   goals,
+  terms_accepted: true,
+  terms_version: '1.0',
   weekly_workout_days: weeklyWorkoutGoal,
   deviceName:
     Device.deviceName ||
@@ -97,6 +106,8 @@ if (!result?.token) {
 }
 
 await SecureStore.setItemAsync('anodos_auth_token', result.token);
+
+useWorkoutStore.getState().resetForAccount();
 
 navigation.replace('MainTabs');
 
@@ -271,6 +282,51 @@ navigation.replace('MainTabs');
     );
   })}
 </View>
+    
+<View style={styles.termsContainer}>
+  <TouchableOpacity
+    activeOpacity={0.8}
+    onPress={() => {
+      setTermsAccepted((current) => !current);
+      setError('');
+    }}
+  >
+    <View
+      style={[
+        styles.termsCheckbox,
+        termsAccepted && styles.termsCheckboxSelected,
+      ]}
+    >
+      {termsAccepted && (
+        <Text style={styles.termsCheckmark}>✓</Text>
+      )}
+    </View>
+  </TouchableOpacity>
+
+  <View style={{ flex: 1 }}>
+    <Text style={styles.termsText}>
+      I confirm that I am at least 18 years old, have read and agree to the
+    </Text>
+
+    <TouchableOpacity
+      onPress={() => navigation.navigate('Terms')}
+    >
+      <Text
+        style={[
+          styles.termsText,
+          { color: colors.ember, fontWeight: '900' },
+        ]}
+      >
+        ANODOS Terms & Conditions.
+      </Text>
+    </TouchableOpacity>
+
+    <Text style={styles.termsText}>
+      This includes the Fitness Safety and Personal Responsibility
+      Acknowledgment.
+    </Text>
+  </View>
+</View>
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
           <TouchableOpacity
@@ -337,4 +393,40 @@ weeklyGoalOption: {
   alignItems: 'center',
   backgroundColor: colors.surface,
 },
+termsContainer: {
+  flexDirection: 'row',
+  alignItems: 'flex-start',
+  marginTop: 25,
+  gap: 12,
+},
+
+termsCheckbox: {
+  width: 22,
+  height: 22,
+  borderWidth: 1.5,
+  borderColor: colors.textMuted,
+  borderRadius: 5,
+  alignItems: 'center',
+  justifyContent: 'center',
+  marginTop: 2,
+},
+
+termsCheckboxSelected: {
+  backgroundColor: colors.ember,
+  borderColor: colors.ember,
+},
+
+termsCheckmark: {
+  color: '#FFFFFF',
+  fontSize: 15,
+  fontWeight: '900',
+},
+
+termsText: {
+  flex: 1,
+  color: colors.textMuted,
+  fontSize: 11,
+  lineHeight: 19,
+},
 });
+

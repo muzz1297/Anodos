@@ -1,4 +1,4 @@
-
+import { useWorkoutStore } from '../../store/workoutStore';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -30,31 +30,53 @@ type PersonalRecordsResponse = {
 
 export default function PersonalRecordsScreen() {
   const navigation = useNavigation();
+const currentUnit = useWorkoutStore(
+  (state) => state.unitPreference
+);
+const formatWeight = (weight: number) => {
+  const converted =
+    currentUnit === 'lb'
+      ? weight * 2.2046226218
+      : weight;
 
+  return converted.toFixed(1);
+};
   const [records, setRecords] = useState<PersonalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadRecords = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError('');
+const loadRecords = useCallback(async () => {
+  try {
+    setLoading(true);
+    setError('');
 
-      const response = (await apiRequest(
-        '/api/personal-records'
-      )) as PersonalRecordsResponse;
+    const [response, profileResponse] = await Promise.all([
+      apiRequest('/api/personal-records') as Promise<PersonalRecordsResponse>,
+      apiRequest('/api/auth/me'),
+    ]);
 
-      setRecords(response.records || []);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load personal records.'
-      );
-    } finally {
-      setLoading(false);
+    const accountUnit = profileResponse?.user?.unit_preference;
+
+    if (accountUnit === 'kg' || accountUnit === 'lb') {
+      useWorkoutStore.getState().setUnitPreference(accountUnit);
     }
-  }, []);
+
+   setRecords(
+  Array.isArray(response?.records)
+    ? response.records
+    : []
+);
+  } catch (err) {
+    setRecords([]);
+    setError(
+      err instanceof Error
+        ? err.message
+        : 'Unable to load personal records.'
+    );
+  } finally {
+    setLoading(false);
+  }
+}, []);
 
   useEffect(() => {
     loadRecords();
@@ -146,24 +168,24 @@ export default function PersonalRecordsScreen() {
                 </View>
 
                 <View style={styles.performanceRow}>
-                  <View>
-                    <Text style={styles.weightValue}>
-                      {Number(record.weight).toFixed(1)}
-                    </Text>
-                    <Text style={styles.performanceLabel}>
-                      KG
-                    </Text>
-                  </View>
+  <View style={styles.weightContainer}>
+    <Text style={styles.weightValue} numberOfLines={1}>
+      {formatWeight(Number(record.weight))}
+    </Text>
+    <Text style={styles.performanceLabel}>
+      {currentUnit.toUpperCase()}
+    </Text>
+  </View>
 
-                  <View style={styles.repsContainer}>
-                    <Text style={styles.repsValue}>
-                      {record.reps}
-                    </Text>
-                    <Text style={styles.performanceLabel}>
-                      REPS
-                    </Text>
-                  </View>
-                </View>
+  <View style={styles.repsContainer}>
+    <Text style={styles.repsValue} numberOfLines={1}>
+      {record.reps}
+    </Text>
+    <Text style={styles.performanceLabel} numberOfLines={1}>
+      REPS
+    </Text>
+  </View>
+</View>
 
                 <Text style={styles.recordDate}>
                   Achieved {formatDate(record.achieved_at)}
@@ -278,25 +300,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 8,
   },
-  performanceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 22,
-    marginBottom: 18,
-  },
-  weightValue: {
-    color: '#FFFFFF',
-    fontSize: 34,
-    fontWeight: '800',
-  },
-  repsContainer: {
-    marginLeft: 36,
-  },
-  repsValue: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    fontWeight: '700',
-  },
+
   performanceLabel: {
     color: '#8B95A7',
     fontSize: 11,
@@ -357,4 +361,37 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1,
   },
+  performanceRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  width: '100%',
+  marginTop: 22,
+  marginBottom: 18,
+},
+
+weightContainer: {
+  flex: 1,
+  minWidth: 0,
+},
+
+weightValue: {
+  color: '#FFFFFF',
+  fontSize: 34,
+  fontWeight: '800',
+},
+
+repsContainer: {
+  width: 80,
+  flexShrink: 0,
+  alignItems: 'flex-end',
+  marginLeft: 12,
+},
+
+repsValue: {
+  color: '#FFFFFF',
+  fontSize: 28,
+  fontWeight: '700',
+  textAlign: 'right',
+},
 });

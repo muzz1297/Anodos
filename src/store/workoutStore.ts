@@ -27,6 +27,7 @@ export interface ActiveExercise {
 export interface CompletedWorkout {
   id: string;
   workoutType: string;
+  unitPreference?: 'kg' | 'lb';
   exercises: ActiveExercise[];
   startedAt: number;
   completedAt: number;
@@ -40,10 +41,11 @@ interface WorkoutState {
   exercises: ActiveExercise[];
   startedAt: number | null;
   completedWorkouts: CompletedWorkout[];
+  resetForAccount: () => void;
 
   startWorkout: (type: string) => void;
-  toggleUnit: () => void;
- addExercise: (exercise: {
+toggleUnit: () => void;
+setUnitPreference: (unit: 'kg' | 'lb') => void; addExercise: (exercise: {
   id: string;
   name: string;
   muscleGroup: string;
@@ -69,6 +71,24 @@ const createSet = (setNumber: number): ActiveSet => ({
   loggedVia: 'MANUAL',
 });
 
+const convertWeight = (
+  value: string,
+  from: 'kg' | 'lb',
+  to: 'kg' | 'lb'
+): string => {
+  if (!value.trim()) return '';
+
+  const number = Number(value);
+
+  if (!Number.isFinite(number)) return value;
+
+  const converted =
+    from === 'kg'
+      ? number * 2.2046226218
+      : number / 2.2046226218;
+
+  return converted.toFixed(2).replace(/\.?0+$/, '');
+};
 export const useWorkoutStore = create<WorkoutState>()(
   persist(
     (set, get) => ({
@@ -86,12 +106,56 @@ export const useWorkoutStore = create<WorkoutState>()(
           exercises: [],
           startedAt: Date.now(),
         }),
+resetForAccount: () =>
+  set({
+    isActive: false,
+    workoutType: 'PUSH',
+    unitPreference: 'kg',
+    exercises: [],
+    startedAt: null,
+    completedWorkouts: [],
+  }),
+     toggleUnit: () => {
+  const state = get();
 
-      toggleUnit: () =>
-        set((state) => ({
-          unitPreference: state.unitPreference === 'kg' ? 'lb' : 'kg',
-        })),
+  const newUnit = state.unitPreference === 'kg' ? 'lb' : 'kg';
 
+  set((currentState) => ({
+    unitPreference: newUnit,
+    exercises: currentState.exercises.map((exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((workoutSet) => ({
+        ...workoutSet,
+        weight: convertWeight(
+          workoutSet.weight,
+          currentState.unitPreference,
+          newUnit
+        ),
+      })),
+    })),
+  }));
+},
+
+setUnitPreference: (unit) => {
+  const state = get();
+
+  if (state.unitPreference === unit) return;
+
+  set((currentState) => ({
+    unitPreference: unit,
+    exercises: currentState.exercises.map((exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((workoutSet) => ({
+        ...workoutSet,
+        weight: convertWeight(
+          workoutSet.weight,
+          currentState.unitPreference,
+          unit
+        ),
+      })),
+    })),
+  }));
+},
       addExercise: (exercise) => {
         const normalizedName = exercise.name
           .toLowerCase()
@@ -187,6 +251,7 @@ export const useWorkoutStore = create<WorkoutState>()(
         const completedWorkout: CompletedWorkout = {
           id: `${completedAt}-${Math.random()}`,
           workoutType: state.workoutType,
+          unitPreference: state.unitPreference,
           exercises: state.exercises.map((exercise) => ({
             ...exercise,
             sets: exercise.sets.map((workoutSet) => ({ ...workoutSet })),

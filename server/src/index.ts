@@ -14,6 +14,9 @@ import { PrismaClient } from '@prisma/client';
 const prisma = new PrismaClient();
 const app = express();
 const PORT = process.env.PORT || 8080;
+const COMPETE_TEST_MODE =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.COMPETE_TEST_MODE === 'true';
 const JWT_SECRET: jwt.Secret = process.env.JWT_SECRET || (() => {
   throw new Error('JWT_SECRET is missing from server/.env');
 })();
@@ -178,6 +181,8 @@ app.post('/api/auth/register', async (req, res) => {
       weekly_workout_days,
       deviceName,
       deviceType,
+      terms_accepted,
+      terms_version,
     } = req.body;
 
     if (!email || !username || !password) {
@@ -186,6 +191,12 @@ app.post('/api/auth/register', async (req, res) => {
       });
     }
 
+    if (terms_accepted !== true || terms_version !== '1.0') {
+      return res.status(400).json({
+        error: 'You must accept the current ANODOS Terms & Conditions to register.',
+        code: 'TERMS_ACCEPTANCE_REQUIRED',
+      });
+    }
     const cleanEmail = String(email).trim().toLowerCase();
     const cleanUsername = String(username).trim().toLowerCase();
 
@@ -231,6 +242,8 @@ app.post('/api/auth/register', async (req, res) => {
       const user = await tx.user.create({
         data: {
           unique_id: generateAnodosId(),
+          terms_version: '1.0',
+          terms_accepted_at: new Date(),
           email: cleanEmail,
           password_hash: passwordHash,
           username: cleanUsername,
@@ -260,6 +273,8 @@ app.post('/api/auth/register', async (req, res) => {
           created_at: true,
           weekly_workout_days: true,
           session_version: true,
+          terms_version: true,
+          terms_accepted_at: true,
         },
       });
 
@@ -811,12 +826,13 @@ app.get(
       }
 
       const connections = await prisma.connection.findMany({
-        where: {
-          OR: [
-            { user_a_id: user.id },
-            { user_b_id: user.id }
-          ]
-        },
+      where: {
+  status: 'ACCEPTED',
+  OR: [
+    { user_a_id: user.id },
+    { user_b_id: user.id }
+  ]
+},
         include: {
           rivalry: true,
           user_a: {
@@ -844,6 +860,154 @@ app.get(
 
       return res.status(500).json({
         error: 'Unable to retrieve rivalries'
+      });
+    }
+  }
+);
+
+// ==========================================
+// ANODOS PR BATTLE API
+// ==========================================
+
+app.get(
+  '/api/rivalry/:userId/pr-battles',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const currentUserId = authReq.authUserId;
+
+      if (!currentUserId) {
+        return res.status(401).json({
+          error: 'Authentication required',
+        });
+      }
+
+      const rivalUniqueId = String(req.params.userId);
+
+      // Find the rival using their public ANODOS ID.
+     const rival = await prisma.user.findUnique({
+  where: { unique_id: rivalUniqueId },
+  select: {
+    id: true,
+    unit_preference: true,
+  },
+});
+
+      if (!rival) {
+        return res.status(404).json({
+          error: 'Rival not found',
+        });
+      }
+
+      if (rival.id === currentUserId) {
+        return res.status(400).json({
+          error: 'You cannot compete against yourself',
+        });
+      }
+  
+      const currentUser = await prisma.user.findUnique({
+  where: { id: currentUserId },
+  select: {
+    unit_preference: true,
+  },
+});
+      // Verify that both users are connected.
+      const connection = await prisma.connection.findFirst({
+        where: {
+          status: 'ACCEPTED',
+          OR: [
+            {
+              user_a_id: currentUserId,
+              user_b_id: rival.id,
+            },
+            {
+              user_a_id: rival.id,
+              user_b_id: currentUserId,
+            },
+          ],
+        },
+        include: {
+          rivalry: true,
+        },
+      });
+
+      if (!connection) {
+        return res.status(403).json({
+          error: 'You must be connected to this user to compare PRs',
+        });
+      }
+
+      // Both users must have access.
+      const isUserA = connection.user_a_id === currentUserId;
+
+      const currentUserAccess =
+        COMPETE_TEST_MODE ||
+        Boolean(
+          connection.rivalry &&
+          (isUserA
+            ? connection.rivalry.user_a_has_compete_access
+            : connection.rivalry.user_b_has_compete_access)
+        );
+
+      const rivalAccess =
+        COMPETE_TEST_MODE ||
+        Boolean(
+          connection.rivalry &&
+          (isUserA
+            ? connection.rivalry.user_b_has_compete_access
+            : connection.rivalry.user_a_has_compete_access)
+        );
+
+      if (!currentUserAccess || !rivalAccess) {
+        return res.status(403).json({
+          error: 'Both users need ANODOS COMPETE access',
+          code: 'COMPETE_ACCESS_REQUIRED',
+        });
+      }
+
+      // Retrieve personal records for both users.
+      const records = await prisma.personalRecord.findMany({
+        where: {
+          user_id: {
+            in: [currentUserId, rival.id],
+          },
+        },
+        include: {
+          exercise: {
+            select: {
+              exercise_id: true,
+              name: true,
+              muscle_group: true,
+              is_bodyweight: true,
+            },
+          },
+        },
+        orderBy: {
+          achieved_at: 'desc',
+        },
+      });
+
+      const currentUserRecords = records.filter(
+        (record) => record.user_id === currentUserId
+      );
+
+      const rivalRecords = records.filter(
+        (record) => record.user_id === rival.id
+      );
+  
+      return res.json({
+  message: 'PR battle records retrieved successfully',
+  currentUserRecords,
+  rivalRecords,
+  currentUserUnitPreference: currentUser?.unit_preference || 'kg',
+  rivalUnitPreference: rival.unit_preference || 'kg',
+});
+    } catch (error) {
+      console.error('PR battle records error:', error);
+
+      return res.status(500).json({
+        error: 'Unable to retrieve PR battle records',
       });
     }
   }
@@ -882,7 +1046,8 @@ app.post('/api/workouts', authenticateToken, async (req, res) => {
     }
 
     const workoutType = String(req.body.workout_type || '').trim();
-
+    const unitPreference =
+  req.body.unit_preference === 'lb' ? 'lb' : 'kg';
     if (!workoutType || workoutType.length > 30) {
       return res.status(400).json({
         error: 'A valid workout_type is required',
@@ -890,12 +1055,13 @@ app.post('/api/workouts', authenticateToken, async (req, res) => {
     }
 
     const workout = await prisma.workoutSession.create({
-      data: {
-        user_id: userId,
-        workout_type: workoutType,
-        started_at: new Date(),
-      },
-    });
+  data: {
+    user_id: userId,
+    workout_type: workoutType,
+    unit_preference: unitPreference,
+    started_at: new Date(),
+  },
+});
 
     return res.status(201).json({
       message: 'Workout started successfully',
@@ -1051,28 +1217,42 @@ app.post(
         return res.status(400).json({ error: 'Invalid logged_via value' });
       }
 
-      const workoutExercise = await prisma.workoutExercise.findFirst({
-        where: {
-          id: workoutExerciseId,
-          workout_session_id: workoutId,
-          workout_session: {
-            user_id: userId,
-            completed_at: null,
-          },
-        },
-      });
+     const workoutExercise = await prisma.workoutExercise.findFirst({
+  where: {
+    id: workoutExerciseId,
+    workout_session_id: workoutId,
+    workout_session: {
+      user_id: userId,
+      completed_at: null,
+    },
+  },
+  include: {
+    workout_session: {
+      select: {
+        unit_preference: true,
+      },
+    },
+  },
+});
 
       if (!workoutExercise) {
         return res.status(404).json({
           error: 'Exercise not found in your active workout',
         });
       }
+      const weightInKg =
+  weight == null
+    ? null
+    : workoutExercise.workout_session.unit_preference === 'lb'
+      ? weight * 0.45359237
+      : weight;
+
 
       const set = await prisma.workoutSet.create({
         data: {
           workout_exercise_id: workoutExerciseId,
           set_number,
-          weight: weight ?? null,
+          weight: weightInKg,
           reps: reps ?? null,
           rpe: rpe ?? null,
           notes: typeof notes === 'string' ? notes : null,
@@ -1270,7 +1450,7 @@ app.post(
           client_id,
           user_id: userId,
           workout_type: workout_type.trim(),
-          unit_preference,
+          unit_preference: 'kg',
           started_at: startedAt,
           completed_at: completedAt,
           duration_seconds: durationSeconds,
@@ -1286,10 +1466,14 @@ app.post(
               sets: {
                 create: (exercise.sets || []).map((set: any) => ({
                   set_number: set.setNumber,
-                  weight:
-                    set.weight !== '' && set.weight != null
-                      ? Number(set.weight)
-                      : null,
+                 weight:
+  set.weight !== '' && set.weight != null
+    ? (
+        unit_preference === 'lb'
+          ? Number(set.weight) * 0.45359237
+          : Number(set.weight)
+      )
+    : null,
                   reps:
                     set.reps !== '' && set.reps != null
                       ? Number(set.reps)
@@ -1328,12 +1512,7 @@ app.post(
             continue;
           }
 
-          const recordedWeight = set.weight ?? 0;
-
-          const weightInKg =
-            unit_preference === 'lb'
-              ? recordedWeight * 0.45359237
-              : recordedWeight;
+         const weightInKg = set.weight ?? 0;
 
           const recordKey = {
             user_id_exercise_id: {
@@ -1823,14 +2002,37 @@ app.get('/api/friends', authenticateToken, async (req, res) => {
       },
     });
 
-    const friends = connections.map((connection) => ({
-      connectionId: connection.id,
-      friend:
-        connection.user_a_id === userId
-          ? connection.user_b
-          : connection.user_a,
-      rivalry: connection.rivalry,
-    }));
+ const friends = connections.map((connection) => {
+  const isUserA = connection.user_a_id === userId;
+
+  return {
+    connectionId: connection.id,
+
+    friend: isUserA
+      ? connection.user_b
+      : connection.user_a,
+
+   competeAccess: {
+  currentUser:
+    COMPETE_TEST_MODE ||
+    Boolean(
+      connection.rivalry &&
+      (isUserA
+        ? connection.rivalry.user_a_has_compete_access
+        : connection.rivalry.user_b_has_compete_access)
+    ),
+
+  friend:
+    COMPETE_TEST_MODE ||
+    Boolean(
+      connection.rivalry &&
+      (isUserA
+        ? connection.rivalry.user_b_has_compete_access
+        : connection.rivalry.user_a_has_compete_access)
+          ),
+    },
+  };
+});
 
     return res.json({
       count: friends.length,
@@ -1977,12 +2179,108 @@ app.delete(
       return res.status(500).json({
         error: 'Unable to revoke device session',
       });
+  
     }
   }
 );
+
+// REGISTER PUSH NOTIFICATION TOKEN
+app.post(
+  '/api/notifications/register-token',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const userId = authReq.authUserId;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: 'Authentication required',
+        });
+      }
+
+      const { expo_push_token, platform } = req.body;
+
+      if (
+        typeof expo_push_token !== 'string' ||
+        !expo_push_token.trim() ||
+        !['ios', 'android'].includes(platform)
+      ) {
+        return res.status(400).json({
+          error: 'Valid push token and platform are required',
+        });
+      }
+
+      await prisma.pushToken.upsert({
+        where: {
+          expo_push_token: expo_push_token.trim(),
+        },
+        update: {
+          user_id: userId,
+          platform,
+        },
+        create: {
+          user_id: userId,
+          expo_push_token: expo_push_token.trim(),
+          platform,
+        },
+      });
+
+      return res.json({
+        message: 'Push notification token registered successfully',
+      });
+    } catch (error) {
+      console.error('Register push token error:', error);
+      return res.status(500).json({
+        error: 'Unable to register push notification token',
+      });
+    }
+  }
+);
+
+// REMOVE PUSH NOTIFICATION TOKEN
+app.delete(
+  '/api/notifications/remove-token',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const userId = authReq.authUserId;
+      const { expo_push_token } = req.body;
+
+      if (!userId || typeof expo_push_token !== 'string') {
+        return res.status(400).json({
+          error: 'Valid push token is required',
+        });
+      }
+
+      await prisma.pushToken.deleteMany({
+        where: {
+          user_id: userId,
+          expo_push_token,
+        },
+      });
+
+      return res.json({
+        message: 'Push notification token removed successfully',
+      });
+    } catch (error) {
+      console.error('Remove push token error:', error);
+      return res.status(500).json({
+        error: 'Unable to remove push notification token',
+      });
+    }
+  }
+);
+
+console.log('PR BATTLE ROUTE REGISTERED');
+
 app.listen(PORT, () => {
   console.log(`ANODOS Server listening on port ${PORT}`);
 });
+
+  console.log(`ANODOS Server listening on port ${PORT}`);
+
 // GET ACTIVE DEVICE SESSIONS
 app.get('/api/auth/sessions', authenticateToken, async (req, res) => {
   try {

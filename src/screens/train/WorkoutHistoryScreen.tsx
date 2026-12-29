@@ -14,7 +14,7 @@ import DateTimePicker, {
   DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
 import { apiRequest } from '../../lib/api';
-import { useWorkoutStore } from '../../store/workoutStore';
+
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 
@@ -98,17 +98,21 @@ const normalizeCloudWorkout = (row: any): HistoryWorkout | null => {
         ? new Date(dateValue).getTime()
         : Date.now();
 
-  return {
-    id: String(row.clientId ?? row.client_id ?? row.id ?? completedAt),
-    workoutType: String(
-      row.workoutType ?? row.workout_type ?? row.type ?? 'WORKOUT'
-    ),
-    completedAt: Number.isFinite(completedAt) ? completedAt : Date.now(),
-    durationSeconds: asNumber(
-      row.durationSeconds ?? row.duration_seconds ?? row.duration
-    ),
-    exercises,
-  };
+return {
+  id: String(row.clientId ?? row.client_id ?? row.id ?? completedAt),
+  workoutType: String(
+    row.workoutType ?? row.workout_type ?? row.type ?? 'WORKOUT'
+  ),
+  completedAt: Number.isFinite(completedAt) ? completedAt : Date.now(),
+  durationSeconds: asNumber(
+    row.durationSeconds ?? row.duration_seconds ?? row.duration
+  ),
+
+  // Cloud workout weights are normalized and stored in KG.
+  unitPreference: 'kg',
+
+  exercises,
+};
 };
 
 const formatDate = (timestamp: number) =>
@@ -128,9 +132,7 @@ const formatDuration = (seconds: number) => {
 export default function WorkoutHistoryScreen({
   navigation,
 }: Props) {
-  const localWorkouts = useWorkoutStore(
-    (state) => state.completedWorkouts
-  );
+
 
   const [cloudWorkouts, setCloudWorkouts] =
     useState<HistoryWorkout[] | null>(null);
@@ -170,7 +172,7 @@ export default function WorkoutHistoryScreen({
         if (mounted) setCloudWorkouts(normalized);
       } catch (error) {
         console.warn('Could not load workout history.', error);
-        if (mounted) setCloudWorkouts(null);
+      if (mounted) setCloudWorkouts([]);
       }
     };
 
@@ -181,31 +183,11 @@ export default function WorkoutHistoryScreen({
     };
   }, []);
 
-  const allWorkouts = useMemo<HistoryWorkout[]>(() => {
-    const local = localWorkouts as any[];
-
-    const cloud = cloudWorkouts ?? [];
-
-    const cloudIds = new Set(cloud.map((workout) => workout.id));
-
-    const localOnly = local
-      .filter((workout) => {
-        const id = String(workout.clientId ?? workout.id ?? '');
-        return id && !cloudIds.has(id);
-      })
-      .map((workout) => ({
-        ...workout,
-        id: String(workout.clientId ?? workout.id),
-        workoutType: String(workout.workoutType ?? 'WORKOUT'),
-        completedAt: asNumber(workout.completedAt, Date.now()),
-        durationSeconds: asNumber(workout.durationSeconds),
-        exercises: workout.exercises ?? [],
-      }));
-
-    return [...cloud, ...localOnly].sort(
-      (a, b) => b.completedAt - a.completedAt
-    );
-  }, [cloudWorkouts, localWorkouts]);
+const allWorkouts = useMemo<HistoryWorkout[]>(() => {
+  return [...(cloudWorkouts ?? [])].sort(
+    (a, b) => b.completedAt - a.completedAt
+  );
+}, [cloudWorkouts]);
 
   const filteredWorkouts = useMemo(() => {
     const now = Date.now();

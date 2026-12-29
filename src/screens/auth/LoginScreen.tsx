@@ -1,4 +1,6 @@
 
+import { useWorkoutStore } from '../../store/workoutStore';
+
 import React, { useState } from 'react';
 import {
   View,
@@ -28,6 +30,10 @@ export default function LoginScreen({ navigation }: Props) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+
+  const resetForAccount = useWorkoutStore(
+  (state) => state.resetForAccount
+);
   const handleContinue = async () => {
     setError('');
 
@@ -56,10 +62,15 @@ export default function LoginScreen({ navigation }: Props) {
       if (!result?.token) {
         throw new Error('Login response did not contain an authentication token.');
       }
+resetForAccount();
+
 await SecureStore.setItemAsync(
   'anodos_auth_token',
   result.token
 );
+
+// Clear locally stored data from the previous account.
+useWorkoutStore.getState().resetForAccount();
 
 navigation.replace('MainTabs');
       // We will connect the authenticated dashboard next.

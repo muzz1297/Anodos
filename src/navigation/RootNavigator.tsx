@@ -20,6 +20,10 @@ import WorkoutHistoryScreen from '../screens/train/WorkoutHistoryScreen';
 import SettingsScreen from '../screens/settings/SettingsScreen';
 import ChangePasswordScreen from '../screens/settings/ChangePasswordScreen';
 import ActiveSessionsScreen from '../screens/settings/ActiveSessionsScreen';
+import AboutScreen from '../screens/settings/AboutScreen';
+import TermsScreen from '../screens/auth/TermsScreen';
+import RivalProfileScreen from '../screens/compete/RivalProfileScreen';
+import PRBattlesScreen from '../screens/compete/PRBattlesScreen';
 
 export type RootStackParamList = {
   Welcome: undefined;
@@ -34,6 +38,27 @@ export type RootStackParamList = {
   Settings: undefined;
   ChangePassword: undefined;
   ActiveSessions: undefined;
+  About: undefined;
+  Terms: undefined;
+  PRBattles: undefined;
+  RivalProfile: {
+  rival: {
+    connectionId: string;
+    friend: {
+      unique_id: string;
+      name: string | null;
+      username: string;
+      experience_level: string | null;
+    };
+    competeAccess: {
+      currentUser: boolean;
+      friend: boolean;
+    } | null;
+  };
+};
+
+
+
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -121,6 +146,10 @@ export default function RootNavigator() {
         <Stack.Screen name="Settings" component={SettingsScreen} />
         <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
         <Stack.Screen name="ActiveSessions" component={ActiveSessionsScreen} />
+        <Stack.Screen name="About" component={AboutScreen} />
+        <Stack.Screen name="Terms" component={TermsScreen} />
+        <Stack.Screen name="RivalProfile"component={RivalProfileScreen}/>
+        <Stack.Screen name="PRBattles"component={PRBattlesScreen}/>
       </Stack.Navigator>
     </NavigationContainer>
   );
