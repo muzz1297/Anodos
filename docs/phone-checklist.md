@@ -21,6 +21,8 @@ version, and take a screenshot.
 - [ ] Set up Firebase (README, "Push notifications").
 - [ ] Set up Resend for password reset emails, and the `profile-photos` bucket in
       Supabase.
+- [ ] Set `SUPPORT_EMAIL` and `OPERATOR_NAME`, then read `/privacy` on your
+      backend's address (README, "Privacy policy and support").
 - [ ] Set up subscriptions (README, "Subscriptions"). In the Play Console, add the
       Google accounts of both phones as license testers, so that buying costs
       nothing. Only section 6 needs this, so it can wait.
@@ -38,6 +40,11 @@ version, and take a screenshot.
       new photo is still there after reopening the app.
 - [ ] **1.5** Log out and use FORGOT PASSWORD? The email arrives, also check spam.
       The code works, and so does logging in with the new password.
+
+- [ ] **1.6** Open Settings > Privacy Policy. It opens in the browser, names you and
+      your support address, and nothing in it says "is not set".
+- [ ] **1.7** Open Settings > Help & Support and tap EMAIL US. The email app opens
+      with your support address filled in.
 
 ## 2. Workouts
 

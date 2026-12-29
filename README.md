@@ -115,8 +115,23 @@ backend serves that page at `https://your-backend.example/delete-account`. Enter
 this address in the Play Console, in the data deletion questions of the Data safety
 form.
 
-The page also has to say what is kept and for how long. If your database makes
-backups, add how long those are kept to `server/src/lib/deleteAccountPage.ts`.
+### 7. Privacy policy and support
+
+Google Play requires a public privacy policy. The backend serves it at
+`https://your-backend.example/privacy`, and the app links to it. Enter this address
+in the Play Console.
+
+1. Set `SUPPORT_EMAIL` and `OPERATOR_NAME` in `server/.env`. Everyone can see both,
+   so use an address meant for that. If your database makes backups, set
+   `BACKUP_DAYS` to how long they are kept.
+2. Read the policy and check that it is true for your setup. It names Supabase,
+   Resend, Expo, Firebase, Google Play and RevenueCat, and it says that everything
+   sent to the server is encrypted. It was written from what the code does, not by a
+   lawyer.
+3. Answer the Data safety form in the Play Console the same way.
+
+The text is in `server/src/lib/privacyPage.ts`. Update it whenever the app starts to
+collect, share or keep something new, such as the camera for rep counting.
 
 ## Tests
 
@@ -142,6 +157,7 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - Accounts, device sessions, password change and reset, profile and
   photo. A phone stays logged in until it goes 30 days without opening the app
 - Deleting the account and all its data, in the app or on a web page
+- A privacy policy, and help with the most common questions
 - Workout logging that survives restarts and being offline
 - History and personal records
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
