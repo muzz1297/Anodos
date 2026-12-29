@@ -41,6 +41,24 @@ Expo, so the phone only has to be on the same network. For any other backend,
 and for every release build, set `EXPO_PUBLIC_API_URL` (see `.env.example`).
 Release builds need an `https` address.
 
+### 3. Push notifications (Android)
+
+Notifications travel from the backend through Expo and Firebase to the phone.
+They don't work in Expo Go or a simulator, only in a build on a real phone.
+
+1. Create a [Firebase](https://console.firebase.google.com) project and add an
+   Android app with the package name in `android/app/build.gradle`. Changing that
+   name later means doing these steps again.
+2. Download `google-services.json` into `android/app/` and commit it. Firebase
+   doesn't treat it as a secret.
+3. In Firebase, under Project settings > Service accounts, generate a private
+   key. **This one is secret, so never commit it.** Upload it with
+   `npx eas-cli credentials` (Android > Google Service Account > push notifications).
+4. Make a new build: `npx eas-cli build --platform android --profile preview`.
+
+Challenge results are sent by a timer in the backend, so it has to stay running.
+Hosting that puts it to sleep sends them late.
+
 ## Tests
 
 ```
@@ -74,6 +92,8 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
   and a leaderboard of everyone in your circle who has it
 - An activity feed of friends' workouts and the records they beat. Sharing is off
   until a user turns it on, and only covers workouts from then on
+- Push notifications for friend requests, challenges and their results. The app
+  only asks for permission after someone sends a request or joins a challenge
 - Challenges between two friends: most training days, weight lifted or reps in 7,
   14 or 30 days. They start the day after they are accepted, and workouts uploaded
   up to one day after the end still count
@@ -82,5 +102,4 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 
 - RevenueCat billing. When a trial ends, Compete locks again. For development,
   `COMPETE_TEST_MODE=true` on the backend unlocks it for everyone
-- Push notifications (tokens can be stored, nothing is sent)
 - Camera rep counting

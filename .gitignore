@@ -17,6 +17,9 @@ build/
 !.env.example
 server/.env
 
+# Firebase private key. Upload it to Expo, never commit it.
+*firebase-adminsdk*.json
+
 # Logs
 *.log
 npm-debug.log*

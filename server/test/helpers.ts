@@ -11,10 +11,18 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 export let baseUrl = '';
 let server: Server;
 let mailServer: Server;
+let pushServer: Server;
 let counter = 0;
 
 export let prisma: typeof import('../src/app').prisma;
 export const emails: { to: string; from: string; text: string }[] = [];
+export const pushes: {
+  to: string;
+  title: string;
+  body: string;
+  channelId: string;
+  data: { screen: string };
+}[] = [];
 // Test files run in their own processes, at the same time.
 export const runId = `${Date.now().toString(36)}${process.pid.toString(36)}`;
 
@@ -40,6 +48,30 @@ const start = async () => {
   process.env.RESEND_API_KEY = 'test';
   process.env.EMAIL_FROM = 'ANODOS <no-reply@test.dev>';
   process.env.EMAIL_TO_CONSOLE = 'false';
+
+  // Stands in for Expo. Tokens with "gone" in them belong to a removed app.
+  pushServer = createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => (body += chunk));
+    req.on('end', () => {
+      const messages: typeof pushes = JSON.parse(body);
+      pushes.push(...messages);
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          data: messages.map(({ to }) =>
+            to.includes('gone')
+              ? { status: 'error', details: { error: 'DeviceNotRegistered' } }
+              : { status: 'ok', id: to }
+          ),
+        })
+      );
+    });
+  }).listen(0);
+  await new Promise((resolve) => pushServer.once('listening', resolve));
+  process.env.EXPO_PUSH_URL = `http://127.0.0.1:${
+    (pushServer.address() as AddressInfo).port
+  }`;
 
   process.env.SUPABASE_URL = 'http://localhost:1';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
@@ -74,6 +106,7 @@ const start = async () => {
 const stop = async () => {
   server?.close();
   mailServer?.close();
+  pushServer?.close();
   await prisma?.$disconnect();
 };
 

@@ -1,76 +1,68 @@
-
 import { Platform } from 'react-native';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+
 import { apiRequest } from '../lib/api';
 
+export type NotificationState = 'ON' | 'OFF' | 'UNAVAILABLE';
+
+// Also show notifications while the app is open.
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldPlaySound: true,
-    shouldSetBadge: true,
+    shouldSetBadge: false,
     shouldShowBanner: true,
     shouldShowList: true,
   }),
 });
 
-export async function registerForPushNotifications() {
+/**
+ * Connects this phone to the logged-in account. Only shows the permission
+ * question when `ask` is true, so ask at a moment when the reason is clear.
+ */
+export async function registerForNotifications(
+  ask: boolean
+): Promise<NotificationState> {
   try {
-    if (!Device.isDevice) {
-      console.log('Push notifications require a physical device.');
-      return null;
-    }
+    // Simulators can't receive notifications.
+    if (!Device.isDevice) return 'UNAVAILABLE';
 
     if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'ANODOS Notifications',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#FF6B35',
-      });
+      // Android 13 only asks for permission once a channel exists. Users can
+      // turn each of these off in the phone's settings.
+      for (const [id, name] of [
+        ['friends', 'Friend requests'],
+        ['challenges', 'Challenges'],
+      ]) {
+        await Notifications.setNotificationChannelAsync(id, {
+          name,
+          importance: Notifications.AndroidImportance.HIGH,
+          lightColor: '#FF6B35',
+        });
+      }
     }
 
-    const { status: existingStatus } =
-      await Notifications.getPermissionsAsync();
+    let { granted } = await Notifications.getPermissionsAsync();
 
-    let finalStatus = existingStatus;
-
-    if (existingStatus !== 'granted') {
-      const permission = await Notifications.requestPermissionsAsync();
-      finalStatus = permission.status;
+    if (!granted && ask) {
+      ({ granted } = await Notifications.requestPermissionsAsync());
     }
 
-    if (finalStatus !== 'granted') {
-      console.log('Notification permission not granted.');
-      return null;
-    }
+    if (!granted) return 'OFF';
 
-    const projectId =
-      Constants.easConfig?.projectId ??
-      Constants.expoConfig?.extra?.eas?.projectId;
-
-    if (!projectId) {
-      console.log('EAS project ID is missing.');
-      return null;
-    }
-
-    const tokenResponse = await Notifications.getExpoPushTokenAsync({
-      projectId,
+    const { data } = await Notifications.getExpoPushTokenAsync({
+      projectId: Constants.expoConfig?.extra?.eas?.projectId,
     });
 
-    const expoPushToken = tokenResponse.data;
-
     await apiRequest('/api/notifications/register-token', 'POST', {
-      expo_push_token: expoPushToken,
+      expo_push_token: data,
       platform: Platform.OS,
     });
 
-    console.log('ANODOS push token registered.');
-
-    return expoPushToken;
+    return 'ON';
   } catch (error) {
-    console.log('Push notification registration failed:', error);
-    return null;
+    console.warn('Notifications are not available:', error);
+    return 'UNAVAILABLE';
   }
 }

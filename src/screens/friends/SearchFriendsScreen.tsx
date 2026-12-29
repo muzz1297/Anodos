@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { apiRequest } from '../../lib/api';
+import { registerForNotifications } from '../../services/notificationService';
 import {
   ScrollView,
   StyleSheet,
@@ -235,6 +236,8 @@ const sendFriendRequest = async (targetUserId: string) => {
       'POST',
       { targetUserId }
     );
+    // They will want to know the answer.
+    registerForNotifications(true);
 
     setUsers((currentUsers) =>
       currentUsers.map((user) =>
