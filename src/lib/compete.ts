@@ -25,7 +25,8 @@ export const daysLeft = (endsAt: string) => {
 export type Consistency = {
   days_this_week: number;
   days_last_30: number;
-  goal_streak_weeks: number;
+  /** Null until that person has chosen their rest days. */
+  streak_days: number | null;
 };
 
 // Which day a late workout counts for depends on where the user is.
@@ -36,3 +37,7 @@ export const timeZoneQuery = () =>
 
 export const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** Someone without rest days has no streak yet. */
+export const showScore = (score: number | null, word: string) =>
+  score === null ? 'NOT SET' : plural(score, word);

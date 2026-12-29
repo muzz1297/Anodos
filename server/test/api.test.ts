@@ -91,7 +91,7 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
 
   const PASSWORD = 'correct horse';
 
-  const register = async () => {
+  const register = async (extra: object = {}) => {
     const username = `u${runId}${counter++}`;
     const email = `${username}@test.dev`;
     const { status, data } = await call('POST', '/api/auth/register', {
@@ -101,6 +101,7 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
         password: PASSWORD,
         terms_accepted: true,
         terms_version: '1.0',
+        ...extra,
       },
     });
     assert.equal(status, 201, JSON.stringify(data));
@@ -447,6 +448,61 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
         };
       }),
     });
+
+  test('rest days start the streak and later changes wait for Monday', async () => {
+    const { token, user } = await register();
+    const get = (path: string) => call('GET', path, { token });
+    const choose = (rest_days: unknown) =>
+      call('PATCH', '/api/auth/rest-days', { token, body: { rest_days } });
+    // The only day missed is two days ago.
+    const weekday = (daysAgo: number) =>
+      (new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).getUTCDay() + 6) % 7;
+    await trainDaysAgo(user.id, 0, 1, 3);
+
+    assert.equal((await get('/api/auth/me')).data.user.rest_days, null);
+    assert.equal((await get('/api/workouts/summary')).data.streak_days, null);
+    assert.equal((await choose([])).status, 400);
+
+    const first = await choose([weekday(2)]);
+    assert.deepEqual(first.data, {
+      rest_days: [weekday(2)],
+      next_rest_days: null,
+    });
+    assert.equal((await get('/api/workouts/summary')).data.streak_days, 3);
+
+    // The new plan would have broken the streak two days ago.
+    const change = await choose([weekday(4)]);
+    assert.deepEqual(change.data.rest_days, [weekday(2)]);
+    assert.deepEqual(change.data.next_rest_days.days, [weekday(4)]);
+    const start = new Date(change.data.next_rest_days.starts_on);
+    assert.equal(start.getUTCDay(), 1);
+    assert.ok(start.getTime() > Date.now());
+    assert.equal((await get('/api/workouts/summary')).data.streak_days, 3);
+
+    // Going back cancels it.
+    await choose([weekday(2)]);
+    const me = (await get('/api/auth/me')).data.user;
+    assert.equal(me.next_rest_days, null);
+    assert.equal(me.rest_day_plans, undefined);
+  });
+
+  test('rest days can be chosen while registering', async () => {
+    const { token } = await register({ rest_days: [6, 2] });
+    const { data } = await call('GET', '/api/auth/me', { token });
+    assert.deepEqual(data.user.rest_days, [2, 6]);
+
+    const bad = await call('POST', '/api/auth/register', {
+      body: {
+        email: `bad${runId}@test.dev`,
+        username: `bad${runId}`,
+        password: PASSWORD,
+        terms_accepted: true,
+        terms_version: '1.0',
+        rest_days: [],
+      },
+    });
+    assert.equal(bad.status, 400);
+  });
 
   test('consistency battle and leaderboard', async () => {
     const [me, rival, locked, stranger] = [

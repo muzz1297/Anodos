@@ -34,7 +34,23 @@ model User {
   connections_b               Connection[]     @relation("B")
   workouts                    WorkoutSession[]
   personal_records            PersonalRecord[]
+  // Only used until the user has chosen their rest days.
   weekly_workout_days         Int              @default(4)
+  rest_day_plans              RestDayPlan[]
+}
+
+// Which weekdays a user rests, from a date onwards. Old plans are kept, so a
+// change doesn't rewrite the streak.
+model RestDayPlan {
+  id        String   @id @default(uuid())
+  user_id   String
+  // 0 = Monday to 6 = Sunday
+  days      Int[]
+  starts_on DateTime @db.Date
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, starts_on])
 }
 
 model Connection {

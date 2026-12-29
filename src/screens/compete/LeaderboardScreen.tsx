@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../../lib/api';
 import {
   plural,
+  showScore,
   timeZoneQuery,
   type Consistency,
 } from '../../lib/compete';
@@ -36,10 +37,10 @@ const RANKINGS = [
     unit: 'day',
   },
   {
-    key: 'goal_streak_weeks',
-    label: 'GOAL STREAK',
-    note: 'Weeks in a row reaching your own weekly goal.',
-    unit: 'week',
+    key: 'streak_days',
+    label: 'STREAK',
+    note: 'Days trained without missing one. Rest days are fine.',
+    unit: 'day',
   },
   {
     key: 'records_last_30',
@@ -71,10 +72,13 @@ export default function LeaderboardScreen() {
   }, [load]);
 
   const { key, note, unit } = ranking;
-  const players = [...(board?.players ?? [])].sort((a, b) => b[key] - a[key]);
+  const scoreOf = (player: Player) => player[key] ?? 0;
+  const players = [...(board?.players ?? [])].sort(
+    (a, b) => scoreOf(b) - scoreOf(a)
+  );
   // Equal scores share a rank: 1, 2, 2, 4.
   const rankOf = (player: Player) =>
-    players.findIndex((other) => other[key] === player[key]) + 1;
+    players.findIndex((other) => scoreOf(other) === scoreOf(player)) + 1;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -159,7 +163,7 @@ export default function LeaderboardScreen() {
                     <Text style={styles.rivalUsername}>@{player.username}</Text>
                   </View>
 
-                  <Text style={local.score}>{plural(player[key], unit)}</Text>
+                  <Text style={local.score}>{showScore(player[key], unit)}</Text>
                 </View>
               );
             })}

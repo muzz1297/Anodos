@@ -3,7 +3,7 @@ import { Text } from 'react-native';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 
 import {
-  plural,
+  showScore,
   timeZoneQuery,
   type Consistency,
 } from '../../lib/compete';
@@ -34,10 +34,10 @@ const CATEGORIES: {
     unit: 'day',
   },
   {
-    key: 'goal_streak_weeks',
-    title: 'Goal Streak',
-    detail: 'Weeks in a row reaching your own weekly goal',
-    unit: 'week',
+    key: 'streak_days',
+    title: 'Streak',
+    detail: 'Days trained without missing one. Rest days are fine.',
+    unit: 'day',
   },
 ];
 
@@ -50,14 +50,16 @@ export default function ConsistencyBattleScreen() {
       title="CONSISTENCY"
       emoji="🔥"
       question="WHO SHOWS UP MORE?"
-      description="Select someone from your gym circle to compare training days and goal streaks."
+      description="Select someone from your gym circle to compare training days and streaks."
       chosenRival={params?.rival}
       endpoint={(rivalId) =>
         `/api/rivalry/${rivalId}/consistency?${timeZoneQuery()}`
       }
     >
       {({ currentUser, rival }, rivalName) => {
-        const leads = CATEGORIES.map(({ key }) => currentUser[key] - rival[key]);
+        const leads = CATEGORIES.map(
+          ({ key }) => (currentUser[key] ?? 0) - (rival[key] ?? 0)
+        );
 
         return (
           <>
@@ -77,10 +79,10 @@ export default function ConsistencyBattleScreen() {
                 title={title}
                 detail={detail}
                 lead={leads[index]}
-                mine={{ label: 'YOU', value: plural(currentUser[key], unit) }}
+                mine={{ label: 'YOU', value: showScore(currentUser[key], unit) }}
                 theirs={{
                   label: rivalName.toUpperCase(),
-                  value: plural(rival[key], unit),
+                  value: showScore(rival[key], unit),
                 }}
               />
             ))}

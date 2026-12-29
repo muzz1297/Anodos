@@ -295,6 +295,15 @@ setWorkoutUnit(unit);
             <View style={styles.separator} />
 
             <SettingRow
+              icon="🛌"
+              title="Rest Days"
+              subtitle="Days off that don't break your streak"
+              onPress={() => navigation.navigate('RestDays')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
   icon="⚖️"
   title="Weight Units"
   subtitle={`Currently using ${profile?.unit_preference === 'lb' ? 'lb (Pounds)' : 'kg (Kilograms)'}`}

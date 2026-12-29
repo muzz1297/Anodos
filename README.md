@@ -65,7 +65,9 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - Accounts, device sessions, password change and reset, profile and
   photo
 - Workout logging that survives restarts and being offline
-- History, personal records, weekly goal and streak
+- History and personal records
+- A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
+  break it, and the other days are their weekly goal
 - Friend search and requests
 - A 30-day Compete trial per account
 - PR battles and consistency battles between two friends who both have Compete,

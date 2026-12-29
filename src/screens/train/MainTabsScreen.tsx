@@ -19,6 +19,8 @@ import {
   mergeWorkouts,
   type HistoryWorkout,
 } from '../../lib/workouts';
+import { timeZoneQuery } from '../../lib/compete';
+import { isRestDayToday, trainingDaysPerWeek } from '../../lib/restDays';
 import { syncPendingWorkouts } from '../../services/workoutSync';
 import { useWorkoutStore } from '../../store/workoutStore';
 
@@ -37,69 +39,6 @@ const getWeekStart = () => {
   const day = date.getDay();
   date.setDate(date.getDate() - (day === 0 ? 6 : day - 1));
   return date.getTime();
-};
-
-
-const calculateStreak = (
-  completedDates: number[],
-  weeklyGoal: number
-) => {
-  const workoutDaysByWeek = new Map<string, Set<string>>();
-
-  completedDates.forEach((completedAt) => {
-    const date = new Date(completedAt);
-
-    // Monday-start week
-    const weekStart = new Date(date);
-    weekStart.setHours(0, 0, 0, 0);
-    weekStart.setDate(
-      weekStart.getDate() - (weekStart.getDay() === 0 ? 6 : weekStart.getDay() - 1)
-    );
-
-    const weekKey = getDateKey(weekStart.getTime());
-    const dayKey = getDateKey(completedAt);
-
-    if (!workoutDaysByWeek.has(weekKey)) {
-      workoutDaysByWeek.set(weekKey, new Set());
-    }
-
-    workoutDaysByWeek.get(weekKey)!.add(dayKey);
-  });
-
-  const currentWeekStart = new Date();
-  currentWeekStart.setHours(0, 0, 0, 0);
-  currentWeekStart.setDate(
-    currentWeekStart.getDate() -
-      (currentWeekStart.getDay() === 0 ? 6 : currentWeekStart.getDay() - 1)
-  );
-
-  let streak = 0;
-  const cursor = new Date(currentWeekStart);
-
-  // If this week's target is not yet complete, start with last week.
-  const currentWeekKey = getDateKey(cursor.getTime());
-  const currentWeekDays = workoutDaysByWeek.get(currentWeekKey)?.size ?? 0;
-
-  if (currentWeekDays >= weeklyGoal) {
-    streak += currentWeekDays;
-  } else {
-    cursor.setDate(cursor.getDate() - 7);
-  }
-
-  // Add actual workout days from each completed target week.
-  while (true) {
-    const weekKey = getDateKey(cursor.getTime());
-    const daysTrained = workoutDaysByWeek.get(weekKey)?.size ?? 0;
-
-    if (daysTrained < weeklyGoal) {
-      break;
-    }
-
-    streak += daysTrained;
-    cursor.setDate(cursor.getDate() - 7);
-  }
-
-  return streak;
 };
 
 
@@ -133,6 +72,8 @@ export default function MainTabsScreen({ navigation }: Props) {
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [weeklyWorkoutGoal, setWeeklyWorkoutGoal] = useState(4);
+  const [restDays, setRestDays] = useState<number[] | null>(null);
+  const [streak, setStreak] = useState<number | null>(null);
   const [monthlyPRCount, setMonthlyPRCount] = useState(0);
 
   const loadDashboard = useCallback(async () => {
@@ -141,18 +82,20 @@ export default function MainTabsScreen({ navigation }: Props) {
       await syncPendingWorkouts();
 
       const [profile, history, summary, personalRecords] = await Promise.all([
-        apiRequest('/api/auth/me'),
+        apiRequest(`/api/auth/me?${timeZoneQuery()}`),
         apiRequest(`/api/workouts/history?limit=${RECENT_WORKOUTS}`),
-        apiRequest('/api/workouts/summary'),
+        apiRequest(`/api/workouts/summary?${timeZoneQuery()}`),
         apiRequest('/api/personal-records'),
       ]);
 
-      const { id, weekly_workout_days, unit_preference } = profile.user;
+      const { id, rest_days, unit_preference } = profile.user;
       const store = useWorkoutStore.getState();
 
       store.adoptAccount(id);
       store.setUnitPreference(unit_preference === 'lb' ? 'lb' : 'kg');
-      setWeeklyWorkoutGoal(weekly_workout_days);
+      setWeeklyWorkoutGoal(trainingDaysPerWeek(profile.user));
+      setRestDays(rest_days);
+      setStreak(summary.streak_days);
 
       setRecentCloud(history.workouts.map(fromCloudWorkout));
       setCloudDates(
@@ -213,10 +156,9 @@ export default function MainTabsScreen({ navigation }: Props) {
     return {
       workoutsThisWeek: datesThisWeek.length,
       workoutDaysThisWeek: new Set(datesThisWeek.map(getDateKey)).size,
-      streak: calculateStreak(completedDates, weeklyWorkoutGoal),
       lastWorkout: completedDates.length ? Math.max(...completedDates) : null,
     };
-  }, [completedDates, weeklyWorkoutGoal]);
+  }, [completedDates]);
 
   const weeklyProgressPercent = Math.min(
   100,
@@ -317,6 +259,21 @@ const handleStartWorkout = () => {
     View your strongest lifts and achievements →
   </Text>
 </TouchableOpacity>
+            {loaded && !restDays && (
+              <TouchableOpacity
+                style={styles.restDaysCard}
+                onPress={() => navigation.navigate('RestDays')}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.cardEyebrow}>START YOUR STREAK</Text>
+                <Text style={styles.description}>
+                  Tell us which days you rest each week. They never break your
+                  streak.
+                </Text>
+                <Text style={styles.restDaysLink}>CHOOSE REST DAYS →</Text>
+              </TouchableOpacity>
+            )}
+
             <View style={styles.statsGrid}>
               <View style={styles.statCard}>
                 <Text style={styles.statLabel}>PRs THIS MONTH</Text>
@@ -337,9 +294,11 @@ const handleStartWorkout = () => {
               <View style={styles.statCard}>
                 <Text style={styles.statLabel}>STREAK</Text>
                 <Text style={styles.statValue}>
-                  {stats.streak}
+                  {streak ?? '—'}
                 </Text>
-                <Text style={styles.statHint}>CONSISTENCY STREAK</Text>
+                <Text style={styles.statHint}>
+                  {isRestDayToday(restDays) ? 'REST DAY TODAY' : 'DAYS TRAINED'}
+                </Text>
               </View>
 
               <View style={styles.statCard}>
@@ -786,6 +745,21 @@ const styles = StyleSheet.create({
     fontSize: 23,
     fontWeight: '900',
     marginTop: 22,
+  },
+  restDaysCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.ember,
+    borderWidth: 1,
+    borderRadius: radii.card,
+    padding: 17,
+    marginBottom: 20,
+  },
+  restDaysLink: {
+    marginTop: 12,
+    color: colors.ember,
+    fontSize: 12,
+    fontWeight: '900',
+    letterSpacing: 1,
   },
   weeklyGoalCard: {
   backgroundColor: colors.surface,
