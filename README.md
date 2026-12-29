@@ -62,14 +62,15 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - Workout logging that survives restarts and being offline
 - History, personal records, weekly goal and streak
 - Friend search and requests
-- A 30-day Compete trial per account, and PR battles between two friends who
-  both have Compete
+- A 30-day Compete trial per account
+- PR battles and consistency battles between two friends who both have Compete,
+  and a leaderboard of everyone in your circle who has it
 
 ## Not built yet
 
 - RevenueCat billing. When a trial ends, Compete locks again. For development,
   `COMPETE_TEST_MODE=true` on the backend unlocks it for everyone
-- Consistency battles, challenges, leaderboards and the activity feed
+- Challenges and the activity feed
 - Password reset
 - Push notifications (tokens can be stored, nothing is sent)
 - Camera rep counting

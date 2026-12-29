@@ -2,6 +2,7 @@
 import 'dotenv/config';
 import multer from 'multer';
 import { COMPETE_SELECT, competeStatus } from './lib/compete';
+import { consistency, parseTimeZone } from './lib/consistency';
 import { supabaseAdmin } from './lib/supabase';
 import {
   bestLifts,
@@ -1027,91 +1028,211 @@ app.get(
 );
 
 // ==========================================
-// ANODOS PR BATTLE API
+// ANODOS BATTLE API
 // ==========================================
 
+const RIVAL_SELECT = {
+  id: true,
+  unit_preference: true,
+  weekly_workout_days: true,
+  ...COMPETE_SELECT,
+} satisfies Prisma.UserSelect;
+
+const hasCompete = (user: Parameters<typeof competeStatus>[0]) =>
+  COMPETE_TEST_MODE || competeStatus(user).active;
+
+/** Loads both sides of a battle, or answers why there can't be one. */
+async function loadBattle(req: Request, res: Response) {
+  const currentUserId = (req as AuthenticatedRequest).authUserId!;
+
+  // Rivals are found by their public ANODOS ID.
+  const rival = await prisma.user.findUnique({
+    where: { unique_id: String(req.params.userId) },
+    select: RIVAL_SELECT,
+  });
+
+  if (!rival) {
+    res.status(404).json({ error: 'Rival not found' });
+    return null;
+  }
+
+  if (rival.id === currentUserId) {
+    res.status(400).json({ error: 'You cannot compete against yourself' });
+    return null;
+  }
+
+  const connection = await prisma.connection.findFirst({
+    where: {
+      status: 'ACCEPTED',
+      OR: [
+        { user_a_id: currentUserId, user_b_id: rival.id },
+        { user_a_id: rival.id, user_b_id: currentUserId },
+      ],
+    },
+  });
+
+  if (!connection) {
+    res.status(403).json({
+      error: 'You must be connected to this user to battle',
+    });
+    return null;
+  }
+
+  const currentUser = await prisma.user.findUniqueOrThrow({
+    where: { id: currentUserId },
+    select: RIVAL_SELECT,
+  });
+
+  if (!hasCompete(currentUser) || !hasCompete(rival)) {
+    res.status(403).json({
+      error: hasCompete(currentUser)
+        ? 'Your rival needs ANODOS COMPETE too'
+        : 'You need ANODOS COMPETE to battle',
+      code: 'COMPETE_ACCESS_REQUIRED',
+    });
+    return null;
+  }
+
+  return { currentUser, rival };
+}
+
+/** Training consistency of several users, keyed by user id. */
+async function loadConsistency(
+  users: { id: string; weekly_workout_days: number }[],
+  timeZone: string
+) {
+  const workouts = await prisma.workoutSession.findMany({
+    where: {
+      user_id: { in: users.map((user) => user.id) },
+      completed_at: { not: null },
+    },
+    select: { user_id: true, completed_at: true },
+  });
+
+  return new Map(
+    users.map((user) => [
+      user.id,
+      consistency(
+        workouts
+          .filter((workout) => workout.user_id === user.id)
+          .map((workout) => workout.completed_at!),
+        user.weekly_workout_days,
+        timeZone
+      ),
+    ])
+  );
+}
+
+// CONSISTENCY BATTLE
+app.get(
+  '/api/rivalry/:userId/consistency',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const battle = await loadBattle(req, res);
+      if (!battle) return;
+
+      const { currentUser, rival } = battle;
+      const stats = await loadConsistency(
+        [currentUser, rival],
+        parseTimeZone(req.query.tz)
+      );
+
+      return res.json({
+        currentUser: stats.get(currentUser.id),
+        rival: stats.get(rival.id),
+      });
+    } catch (error) {
+      console.error('Consistency battle error:', error);
+
+      return res.status(500).json({
+        error: 'Unable to load the consistency battle',
+      });
+    }
+  }
+);
+
+// LEADERBOARD
+// The user and every friend who has Compete.
+app.get('/api/leaderboard', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const select = {
+      ...RIVAL_SELECT,
+      unique_id: true,
+      username: true,
+      name: true,
+    } satisfies Prisma.UserSelect;
+
+    const me = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select,
+    });
+
+    if (!hasCompete(me)) {
+      return res.status(403).json({
+        error: 'You need ANODOS COMPETE to see the leaderboard',
+        code: 'COMPETE_ACCESS_REQUIRED',
+      });
+    }
+
+    const connections = await prisma.connection.findMany({
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ user_a_id: userId }, { user_b_id: userId }],
+      },
+      select: {
+        user_a: { select },
+        user_b: { select },
+      },
+    });
+    const friends = connections.map(({ user_a, user_b }) =>
+      user_a.id === userId ? user_b : user_a
+    );
+    const players = [me, ...friends.filter(hasCompete)];
+
+    const stats = await loadConsistency(players, parseTimeZone(req.query.tz));
+    const recentRecords = await prisma.personalRecord.groupBy({
+      by: ['user_id'],
+      where: {
+        user_id: { in: players.map((player) => player.id) },
+        achieved_at: { gt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) },
+      },
+      _count: true,
+    });
+    const recordCounts = new Map(
+      recentRecords.map((row) => [row.user_id, row._count])
+    );
+
+    return res.json({
+      players: players.map((player) => ({
+        unique_id: player.unique_id,
+        username: player.username,
+        name: player.name,
+        is_me: player.id === userId,
+        ...stats.get(player.id)!,
+        records_last_30: recordCounts.get(player.id) ?? 0,
+      })),
+      friends_without_compete: friends.length - (players.length - 1),
+    });
+  } catch (error) {
+    console.error('Leaderboard error:', error);
+
+    return res.status(500).json({ error: 'Unable to load the leaderboard' });
+  }
+});
+
+// PR BATTLE
 app.get(
   '/api/rivalry/:userId/pr-battles',
   authenticateToken,
   async (req, res) => {
     try {
-      const authReq = req as AuthenticatedRequest;
-      const currentUserId = authReq.authUserId;
+      const battle = await loadBattle(req, res);
+      if (!battle) return;
 
-      if (!currentUserId) {
-        return res.status(401).json({
-          error: 'Authentication required',
-        });
-      }
-
-      const rivalUniqueId = String(req.params.userId);
-
-      // Find the rival using their public ANODOS ID.
-     const rival = await prisma.user.findUnique({
-  where: { unique_id: rivalUniqueId },
-  select: {
-    id: true,
-    unit_preference: true,
-    ...COMPETE_SELECT,
-  },
-});
-
-      if (!rival) {
-        return res.status(404).json({
-          error: 'Rival not found',
-        });
-      }
-
-      if (rival.id === currentUserId) {
-        return res.status(400).json({
-          error: 'You cannot compete against yourself',
-        });
-      }
-  
-      const currentUser = await prisma.user.findUnique({
-  where: { id: currentUserId },
-  select: {
-    unit_preference: true,
-    ...COMPETE_SELECT,
-  },
-});
-      // Verify that both users are connected.
-      const connection = await prisma.connection.findFirst({
-        where: {
-          status: 'ACCEPTED',
-          OR: [
-            {
-              user_a_id: currentUserId,
-              user_b_id: rival.id,
-            },
-            {
-              user_a_id: rival.id,
-              user_b_id: currentUserId,
-            },
-          ],
-        },
-      });
-
-      if (!connection) {
-        return res.status(403).json({
-          error: 'You must be connected to this user to compare PRs',
-        });
-      }
-
-      // Both users must have access.
-      const currentUserAccess =
-        COMPETE_TEST_MODE ||
-        (currentUser !== null && competeStatus(currentUser).active);
-      const rivalAccess = COMPETE_TEST_MODE || competeStatus(rival).active;
-
-      if (!currentUserAccess || !rivalAccess) {
-        return res.status(403).json({
-          error: currentUserAccess
-            ? 'Your rival needs ANODOS COMPETE too'
-            : 'You need ANODOS COMPETE to battle',
-          code: 'COMPETE_ACCESS_REQUIRED',
-        });
-      }
+      const { currentUser, rival } = battle;
+      const currentUserId = currentUser.id;
 
       // Retrieve personal records for both users.
       const records = await prisma.personalRecord.findMany({
@@ -1147,8 +1268,8 @@ app.get(
   message: 'PR battle records retrieved successfully',
   currentUserRecords,
   rivalRecords,
-  currentUserUnitPreference: currentUser?.unit_preference || 'kg',
-  rivalUnitPreference: rival.unit_preference || 'kg',
+  currentUserUnitPreference: currentUser.unit_preference,
+  rivalUnitPreference: rival.unit_preference,
 });
     } catch (error) {
       console.error('PR battle records error:', error);
@@ -2163,8 +2284,8 @@ app.get('/api/friends', authenticateToken, async (req, res) => {
           experience_level: friend.experience_level,
         },
         competeAccess: {
-          currentUser: COMPETE_TEST_MODE || competeStatus(me).active,
-          friend: COMPETE_TEST_MODE || competeStatus(friend).active,
+          currentUser: hasCompete(me),
+          friend: hasCompete(friend),
         },
       };
     });

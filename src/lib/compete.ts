@@ -21,3 +21,18 @@ export const daysLeft = (endsAt: string) => {
 
   return `${days} ${days === 1 ? 'DAY' : 'DAYS'} LEFT`;
 };
+
+export type Consistency = {
+  days_this_week: number;
+  days_last_30: number;
+  goal_streak_weeks: number;
+};
+
+// Which day a late workout counts for depends on where the user is.
+export const timeZoneQuery = () =>
+  `tz=${encodeURIComponent(
+    Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC'
+  )}`;
+
+export const plural = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? '' : 's'}`;

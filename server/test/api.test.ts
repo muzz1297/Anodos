@@ -293,16 +293,96 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
     assert.equal(await relationship(sender, receiver), 'FRIENDS');
   });
 
-  test('both rivals need Compete, and the trial can be used once', async () => {
-    const [me, rival] = [await register(), await register()];
+  const befriend = async (
+    from: Awaited<ReturnType<typeof register>>,
+    to: Awaited<ReturnType<typeof register>>
+  ) => {
     const { data } = await call('POST', '/api/friends/requests', {
-      token: me.token,
-      body: { targetUserId: rival.user.id },
+      token: from.token,
+      body: { targetUserId: to.user.id },
     });
     await call('PATCH', `/api/friends/requests/${data.request.id}/respond`, {
-      token: rival.token,
+      token: to.token,
       body: { action: 'ACCEPT' },
     });
+  };
+
+  const trainDaysAgo = (userId: string, ...daysAgo: number[]) =>
+    prisma.workoutSession.createMany({
+      data: daysAgo.map((days) => {
+        const date = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+        return {
+          user_id: userId,
+          workout_type: 'Push',
+          started_at: date,
+          completed_at: date,
+        };
+      }),
+    });
+
+  test('consistency battle and leaderboard', async () => {
+    const [me, rival, locked, stranger] = [
+      await register(),
+      await register(),
+      await register(),
+      await register(),
+    ];
+    await befriend(me, rival);
+    await befriend(locked, me);
+    await trainDaysAgo(me.user.id, 0, 0, 2, 45);
+    await trainDaysAgo(rival.user.id, 0, 1, 2);
+    await trainDaysAgo(stranger.user.id, 0, 1, 2, 3);
+
+    const get = (path: string) => call('GET', path, { token: me.token });
+    const battle = (who: typeof me) =>
+      get(`/api/rivalry/${who.user.unique_id}/consistency?tz=Asia/Kolkata`);
+
+    assert.equal((await get('/api/leaderboard')).status, 403);
+    assert.equal((await battle(rival)).status, 403);
+
+    for (const who of [me, rival, stranger]) {
+      await call('POST', '/api/compete/trial', { token: who.token });
+    }
+    await call('POST', '/api/workouts/sync', {
+      token: rival.token,
+      body: {
+        ...workout(`${runId}-board`, [
+          { exerciseId: 'push-ups', sets: [set(null, 10)] },
+        ]),
+        started_at: new Date(Date.now() - 60 * 60 * 1000),
+        completed_at: new Date(),
+      },
+    });
+
+    const { status, data } = await battle(rival);
+    assert.equal(status, 200);
+    assert.equal(data.currentUser.days_last_30, 2);
+    assert.equal(data.rival.days_last_30, 3);
+
+    assert.equal((await battle(locked)).status, 403);
+    assert.equal((await battle(stranger)).status, 403);
+    assert.equal((await battle(me)).status, 400);
+
+    const board = (await get('/api/leaderboard?tz=Asia/Kolkata')).data;
+    assert.deepEqual(
+      board.players.map((player: any) => [
+        player.username,
+        player.is_me,
+        player.days_last_30,
+        player.records_last_30,
+      ]),
+      [
+        [me.user.username, true, 2, 0],
+        [rival.user.username, false, 3, 1],
+      ]
+    );
+    assert.equal(board.friends_without_compete, 1);
+    assert.ok(!JSON.stringify(board).includes('compete_trial'));
+  });
+
+  test('both rivals need Compete, and the trial can be used once', async () => {
+    const [me, rival] = [await register(), await register()];
+    await befriend(me, rival);
 
     const startTrial = (who: typeof me) =>
       call('POST', '/api/compete/trial', { token: who.token });

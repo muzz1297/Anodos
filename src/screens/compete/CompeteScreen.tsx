@@ -284,7 +284,7 @@ return (
             <TouchableOpacity
               style={styles.battleCard}
               activeOpacity={0.8}
-              onPress={() => comingSoon('Consistency')}
+              onPress={() => navigation.navigate('ConsistencyBattle')}
             >
               <View style={styles.battleIcon}>
                 <Text style={styles.battleEmoji}>🔥</Text>
@@ -293,7 +293,7 @@ return (
               <Text style={styles.battleDescription}>
                 Who shows up more?
               </Text>
-              <Text style={styles.battleArrow}>COMING SOON</Text>
+              <Text style={styles.battleArrow}>EXPLORE →</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -314,7 +314,7 @@ return (
             <TouchableOpacity
               style={styles.battleCard}
               activeOpacity={0.8}
-              onPress={() => comingSoon('Leaderboard')}
+              onPress={() => navigation.navigate('Leaderboard')}
             >
               <View style={styles.battleIcon}>
                 <Text style={styles.battleEmoji}>📊</Text>
@@ -323,7 +323,7 @@ return (
               <Text style={styles.battleDescription}>
                 See who's leading.
               </Text>
-              <Text style={styles.battleArrow}>COMING SOON</Text>
+              <Text style={styles.battleArrow}>EXPLORE →</Text>
             </TouchableOpacity>
           </View>
         </View>
