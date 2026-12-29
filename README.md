@@ -8,7 +8,7 @@ Expo / React Native app, with an Express + Prisma + Postgres backend in
 
 ### 1. Backend
 
-Needs Node 20.19+ and a Postgres database, local or Supabase.
+Needs Node 22.13+ and a Postgres database, local or Supabase.
 
 ```
 cd server
