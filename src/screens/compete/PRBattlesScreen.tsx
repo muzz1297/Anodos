@@ -11,6 +11,7 @@ import {
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../../lib/api';
+import { rivalryState } from '../../lib/compete';
 import { formatWeight } from '../../lib/units';
 import type {
   Rival,
@@ -96,14 +97,6 @@ export default function PRBattlesScreen() {
     setSelectedRival(rival);
     setBattleData(null);
     setError('');
-
-    if (
-      !rival.competeAccess?.currentUser ||
-      !rival.competeAccess?.friend
-    ) {
-      setError('Both users need ANODOS COMPETE access to battle.');
-      return;
-    }
 
     try {
       setLoadingBattle(true);
@@ -216,10 +209,6 @@ export default function PRBattlesScreen() {
         </View>
       ) : (
         rivals.map(rival => {
-          const active =
-            rival.competeAccess?.currentUser === true &&
-            rival.competeAccess?.friend === true;
-
           const name = rival.friend.name || rival.friend.username;
 
           return (
@@ -241,7 +230,7 @@ export default function PRBattlesScreen() {
                   @{rival.friend.username}
                 </Text>
                 <Text style={styles.accessText}>
-                  {active ? 'COMPETE ACTIVE' : 'COMPETE LOCKED'}
+                  {rivalryState(rival.competeAccess)}
                 </Text>
               </View>
 

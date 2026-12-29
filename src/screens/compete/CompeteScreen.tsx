@@ -1,12 +1,12 @@
 
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type {
   Rival,
   RootStackParamList,
 } from '../../navigation/RootNavigator';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -16,6 +16,11 @@ import {
   View,
 } from 'react-native';
 import { apiRequest } from '../../lib/api';
+import {
+  daysLeft,
+  rivalryState,
+  type CompeteStatus,
+} from '../../lib/compete';
 
 const C = {
   bg: '#0B0E14',
@@ -39,24 +44,61 @@ export default function CompeteScreen() {
 const [loadingRivals, setLoadingRivals] = useState(true);
 const [rivalsError, setRivalsError] = useState('');
 
-const loadRivals = async () => {
+const [compete, setCompete] = useState<CompeteStatus | null>(null);
+const [startingTrial, setStartingTrial] = useState(false);
+
+const loadRivals = useCallback(async () => {
   try {
     setRivalsError('');
 
-    const response = await apiRequest('/api/friends');
+    const [profile, response] = await Promise.all([
+      apiRequest('/api/auth/me'),
+      apiRequest('/api/friends'),
+    ]);
 
-    setRivals(response.friends || []);
+    setCompete(profile.user.compete);
+    setRivals(response.friends);
   } catch (error) {
-    console.error('Failed to load rivals:', error);
+    console.warn('Failed to load rivals:', error);
     setRivalsError('Unable to load your gym circle.');
   } finally {
     setLoadingRivals(false);
   }
+}, []);
+
+useFocusEffect(
+  useCallback(() => {
+    loadRivals();
+  }, [loadRivals])
+);
+
+const startTrial = async () => {
+  try {
+    setStartingTrial(true);
+    await apiRequest('/api/compete/trial', 'POST');
+    Alert.alert(
+      'YOUR FREE MONTH HAS STARTED',
+      'Battles unlock with every friend who also has ANODOS COMPETE.'
+    );
+  } catch (error) {
+    Alert.alert(
+      'Trial not started',
+      error instanceof Error ? error.message : 'Please try again.'
+    );
+  } finally {
+    setStartingTrial(false);
+    loadRivals();
+  }
 };
 
-useEffect(() => {
-  loadRivals();
-}, []);
+const statusLabel = !compete
+  ? null
+  : compete.source === 'trial' && compete.trial_ends_at
+    ? `TRIAL · ${daysLeft(compete.trial_ends_at)}`
+    : compete.active
+      ? 'ACTIVE'
+      : 'LOCKED';
+
 return (
   <View style={styles.container}>
     <ScrollView
@@ -92,9 +134,11 @@ return (
                 YOUR ARENA
               </Text>
             </View>
-            <View style={styles.previewBadge}>
-              <Text style={styles.previewText}>PREVIEW</Text>
-            </View>
+            {statusLabel && (
+              <View style={styles.previewBadge}>
+                <Text style={styles.previewText}>{statusLabel}</Text>
+              </View>
+            )}
           </View>
 
           <Text style={styles.arenaDescription}>
@@ -198,14 +242,10 @@ return (
         <Text
   style={[
     styles.lockedText,
-    item.competeAccess?.currentUser &&
-    item.competeAccess?.friend && { color: '#45D483' },
+    rivalryState(item.competeAccess) === 'ACTIVE' && { color: '#45D483' },
   ]}
 >
-  {item.competeAccess?.currentUser &&
-  item.competeAccess?.friend
-    ? 'ACTIVE'
-    : 'LOCKED'}
+  {rivalryState(item.competeAccess)}
 </Text>
       </View>
     </TouchableOpacity>
@@ -330,6 +370,7 @@ return (
         </View>
 
         {/* PREMIUM CTA */}
+        {compete && !compete.active && (
         <View style={styles.premiumCard}>
           <View style={styles.premiumIcon}>
             <Text style={styles.premiumEmoji}>⚔</Text>
@@ -339,27 +380,39 @@ return (
             TAKE YOUR TRAINING FURTHER
           </Text>
           <Text style={styles.premiumTitle}>
-            YOUR RIVALS ARE WAITING.
+            {compete.trial_available
+              ? 'YOUR RIVALS ARE WAITING.'
+              : 'YOUR FREE MONTH IS OVER.'}
           </Text>
           <Text style={styles.premiumDescription}>
-            Unlock rivalries, battles, challenges and
-            leaderboards with ANODOS COMPETE.
+            {compete.trial_available
+              ? 'Battle your friends over personal records with ANODOS COMPETE.'
+              : 'Subscriptions are coming soon. Your workouts and records are safe, and TRAIN stays free.'}
           </Text>
 
-          <TouchableOpacity
-            style={styles.premiumButton}
-            activeOpacity={0.85}
-            onPress={() => comingSoon('ANODOS COMPETE')}
-          >
-            <Text style={styles.premiumButtonText}>
-              START YOUR FREE MONTH →
-            </Text>
-          </TouchableOpacity>
+          {compete.trial_available && (
+            <>
+              <TouchableOpacity
+                style={[
+                  styles.premiumButton,
+                  startingTrial && { opacity: 0.6 },
+                ]}
+                activeOpacity={0.85}
+                disabled={startingTrial}
+                onPress={startTrial}
+              >
+                <Text style={styles.premiumButtonText}>
+                  {startingTrial ? 'STARTING...' : 'START YOUR FREE MONTH →'}
+                </Text>
+              </TouchableOpacity>
 
-          <Text style={styles.premiumNote}>
-            First month free. Terms apply.
-          </Text>
+              <Text style={styles.premiumNote}>
+                30 days free. No payment details needed.
+              </Text>
+            </>
+          )}
         </View>
+        )}
 
         <Text style={styles.bottomText}>
           BUILT BY DISCIPLINE. PROVEN BY CONSISTENCY.

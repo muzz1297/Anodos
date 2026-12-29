@@ -13,6 +13,7 @@ import {
   AUTH_TOKEN_KEY,
   SESSION_EXPIRED_EVENT,
 } from '../lib/api';
+import type { CompeteAccess } from '../lib/compete';
 import { useWorkoutStore } from '../store/workoutStore';
 import WelcomeScreen from '../screens/onboarding/WelcomeScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -38,10 +39,7 @@ export type Rival = {
     username: string;
     experience_level: string | null;
   };
-  competeAccess: {
-    currentUser: boolean;
-    friend: boolean;
-  } | null;
+  competeAccess: CompeteAccess | null;
 };
 
 export type RootStackParamList = {

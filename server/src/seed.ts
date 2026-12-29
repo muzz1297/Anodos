@@ -48,9 +48,7 @@ async function main() {
     create: {
       connection_id: conn.id,
       score_a: 38,
-      score_b: 44,
-      user_a_has_compete_access: false,
-      user_b_has_compete_access: true
+      score_b: 44
     }
   });
 
