@@ -1,22 +1,25 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radii } from '../../theme';
 import { apiRequest } from '../../lib/api';
 import {
-  evaluateWorkoutPRs,
-  calculateE1RM,
-  type ExistingPRBests,
-  type CompletedSet,
-} from '../../services/prEngine';
+  countCompletedSets,
+  fromCloudWorkout,
+  getDateKey,
+  mergeWorkouts,
+  type HistoryWorkout,
+} from '../../lib/workouts';
+import { syncPendingWorkouts } from '../../services/workoutSync';
 import { useWorkoutStore } from '../../store/workoutStore';
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -28,14 +31,6 @@ import ProfileScreen from '../profile/ProfileScreen';
 
 type DashboardTab = 'TRAIN' | 'COMPETE' | 'FRIENDS' | 'PROFILE';
 
-const getDateKey = (timestamp: number) => {
-  const date = new Date(timestamp);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-};
-
 const getWeekStart = () => {
   const date = new Date();
   date.setHours(0, 0, 0, 0);
@@ -46,13 +41,13 @@ const getWeekStart = () => {
 
 
 const calculateStreak = (
-  workouts: { completedAt: number }[],
+  completedDates: number[],
   weeklyGoal: number
 ) => {
   const workoutDaysByWeek = new Map<string, Set<string>>();
 
-  workouts.forEach((workout) => {
-    const date = new Date(workout.completedAt);
+  completedDates.forEach((completedAt) => {
+    const date = new Date(completedAt);
 
     // Monday-start week
     const weekStart = new Date(date);
@@ -62,7 +57,7 @@ const calculateStreak = (
     );
 
     const weekKey = getDateKey(weekStart.getTime());
-    const dayKey = getDateKey(workout.completedAt);
+    const dayKey = getDateKey(completedAt);
 
     if (!workoutDaysByWeek.has(weekKey)) {
       workoutDaysByWeek.set(weekKey, new Set());
@@ -126,252 +121,103 @@ const formatDuration = (seconds: number) => {
 };
 
 
-type DashboardWorkoutSet = {
-  isCompleted: boolean;
-  weight: string;
-  reps: string;
-};
-
-type DashboardWorkoutExercise = {
-  name: string;
-  isBodyweight: boolean;
-  sets: DashboardWorkoutSet[];
-};
-
-type DashboardWorkout = {
-  id: string;
-  workoutType: string;
-  completedAt: number;
-  durationSeconds: number;
-  exercises: DashboardWorkoutExercise[];
-};
-
-const asNumber = (value: unknown, fallback = 0) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
-const normalizeCloudWorkout = (row: any): DashboardWorkout | null => {
-  if (!row || typeof row !== 'object') return null;
-
-  const rawExercises = Array.isArray(row.exercises) ? row.exercises : [];
-  const exercises: DashboardWorkoutExercise[] = rawExercises.map((entry: any) => {
-    const exerciseInfo = entry.exercise ?? entry.exerciseRecord ?? entry;
-    const rawSets = Array.isArray(entry.sets) ? entry.sets : [];
-
-    return {
-      name: String(exerciseInfo.name ?? entry.name ?? 'Exercise'),
-      isBodyweight: Boolean(
-        exerciseInfo.isBodyweight ??
-        exerciseInfo.is_bodyweight ??
-        entry.isBodyweight ??
-        entry.is_bodyweight
-      ),
-      sets: rawSets.map((set: any) => ({
-        isCompleted: Boolean(set.isCompleted ?? set.is_completed),
-        weight: String(set.weight ?? '0'),
-        reps: String(set.reps ?? '0'),
-      })),
-    };
-  });
-
-  const completedValue =
-    row.completedAt ??
-    row.completed_at ??
-    row.finishedAt ??
-    row.finished_at ??
-    row.createdAt ??
-    row.created_at;
-
-  const completedAt = typeof completedValue === 'number'
-    ? completedValue
-    : completedValue
-      ? new Date(completedValue).getTime()
-      : Date.now();
-
-  return {
-    id: String(row.clientId ?? row.client_id ?? row.id ?? `${completedAt}`),
-    workoutType: String(row.workoutType ?? row.workout_type ?? row.type ?? 'WORKOUT'),
-    completedAt: Number.isFinite(completedAt) ? completedAt : Date.now(),
-    durationSeconds: asNumber(
-      row.durationSeconds ?? row.duration_seconds ?? row.duration
-    ),
-    exercises,
-  };
-};
+const RECENT_WORKOUTS = 4;
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MainTabs'>;
 
 export default function MainTabsScreen({ navigation }: Props) {
   const [activeTab, setActiveTab] = useState<DashboardTab>('TRAIN');
 
-// Authenticated cloud history is the only dashboard history source.
-  const [cloudWorkouts, setCloudWorkouts] = useState<DashboardWorkout[] | null>(null);
+  const [recentCloud, setRecentCloud] = useState<HistoryWorkout[]>([]);
+  const [cloudDates, setCloudDates] = useState<number[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [weeklyWorkoutGoal, setWeeklyWorkoutGoal] = useState(4);
   const [monthlyPRCount, setMonthlyPRCount] = useState(0);
-  useEffect(() => {
-    let isMounted = true;
 
-    const loadCloudHistory = async () => {
-      try {
-        const response = await apiRequest('/api/workouts/history');
-        const rows = Array.isArray(response)
-          ? response
-          : Array.isArray(response?.workouts)
-            ? response.workouts
-            : Array.isArray(response?.history)
-              ? response.history
-              : null;
-
-        if (!rows) {
-          throw new Error('Workout history response was not a list.');
-        }
-
-        const normalized = rows
-         .map(normalizeCloudWorkout)
-        .filter(
-                 (workout: DashboardWorkout | null): workout is DashboardWorkout =>
-                  workout !== null
-                );
-        if (isMounted) setCloudWorkouts(normalized);
-      } catch (error) {
-        console.warn('Could not load account workout history.', error);
-if (isMounted) setCloudWorkouts([]);
-      }
-    };
-
-    loadCloudHistory();
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    const loadMonthlyPRs = async () => {
-      try {
-        const response = (await apiRequest(
-          '/api/personal-records'
-        )) as {
-          records: {
-            achieved_at: string;
-          }[];
-        };
-
-        const now = new Date();
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
-
-        const count = (response.records || []).filter((record) => {
-          const achievedDate = new Date(record.achieved_at);
-
-          return (
-            achievedDate.getMonth() === currentMonth &&
-            achievedDate.getFullYear() === currentYear
-          );
-        }).length;
-
-        setMonthlyPRCount(count);
-      } catch (error) {
-        console.warn('Could not load monthly PRs:', error);
-      }
-    };
-
-    loadMonthlyPRs();
-  }, []);
-
- useEffect(() => {
-  let isMounted = true;
-
-  const loadUserProfile = async () => {
+  const loadDashboard = useCallback(async () => {
     try {
-      const response = await apiRequest('/api/auth/me');
-      const days = Number(response?.user?.weekly_workout_days);
-const unit = response?.user?.unit_preference;
+      // Upload first, so the numbers below include those workouts.
+      await syncPendingWorkouts();
 
-if (isMounted && (unit === 'kg' || unit === 'lb')) {
-  useWorkoutStore.getState().setUnitPreference(unit);
-}
-      if (isMounted && Number.isFinite(days) && days >= 2 && days <= 6) {
-        setWeeklyWorkoutGoal(days);
-      }
+      const [profile, history, summary, personalRecords] = await Promise.all([
+        apiRequest('/api/auth/me'),
+        apiRequest(`/api/workouts/history?limit=${RECENT_WORKOUTS}`),
+        apiRequest('/api/workouts/summary'),
+        apiRequest('/api/personal-records'),
+      ]);
+
+      const { id, weekly_workout_days, unit_preference } = profile.user;
+      const store = useWorkoutStore.getState();
+
+      store.adoptAccount(id);
+      store.setUnitPreference(unit_preference === 'lb' ? 'lb' : 'kg');
+      setWeeklyWorkoutGoal(weekly_workout_days);
+
+      setRecentCloud(history.workouts.map(fromCloudWorkout));
+      setCloudDates(
+        summary.completed_at.map((date: string) => new Date(date).getTime())
+      );
+
+      const thisMonth = getDateKey(Date.now()).slice(0, 7);
+
+      setMonthlyPRCount(
+        personalRecords.records.filter(
+          (record: { achieved_at: string }) =>
+            getDateKey(new Date(record.achieved_at).getTime()).slice(0, 7) ===
+            thisMonth
+        ).length
+      );
+      setLoaded(true);
+      setLoadFailed(false);
     } catch (error) {
-      console.warn('Could not load weekly workout goal:', error);
+      console.warn('Could not load the dashboard:', error);
+      setLoadFailed(true);
     }
-  };
+  }, []);
 
-  loadUserProfile();
-
-  return () => {
-    isMounted = false;
-  };
-}, []);
-  const dashboardWorkouts = useMemo(() => {
-  if (cloudWorkouts === null) return [];
-
-  return [...cloudWorkouts].sort(
-    (a, b) => b.completedAt - a.completedAt
+  // Runs on login, after a workout, and when returning to this tab.
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab === 'TRAIN') loadDashboard();
+    }, [activeTab, loadDashboard])
   );
-}, [cloudWorkouts]);
+
+  const waitingWorkouts = useWorkoutStore((state) => state.completedWorkouts);
+  const recentWorkouts = useMemo(
+    () => mergeWorkouts(recentCloud, waitingWorkouts).slice(0, RECENT_WORKOUTS),
+    [recentCloud, waitingWorkouts]
+  );
+  const waitingIds = useMemo(
+    () => new Set(waitingWorkouts.map((workout) => workout.id)),
+    [waitingWorkouts]
+  );
+  const completedDates = useMemo(
+    () => [
+      ...new Set([
+        ...cloudDates,
+        ...waitingWorkouts.map((workout) => workout.completedAt),
+      ]),
+    ],
+    [cloudDates, waitingWorkouts]
+  );
 
   const isWorkoutActive = useWorkoutStore((state) => state.isActive);
   const workoutType = useWorkoutStore((state) => state.workoutType);
-  const startWorkout = useWorkoutStore((state) => state.startWorkout);
 
   const stats = useMemo(() => {
     const weekStart = getWeekStart();
 
-   const workoutsThisWeek = dashboardWorkouts.filter(
-  (workout) => workout.completedAt >= weekStart
-).length;
-
-const workoutDaysThisWeek = new Set(
-  dashboardWorkouts
-    .filter((workout) => workout.completedAt >= weekStart)
-    .map((workout) => getDateKey(workout.completedAt))
-).size;
-
-    const totalVolume = dashboardWorkouts.reduce(
-      (total,workout) =>
-        total +
-        workout.exercises.reduce(
-          (exerciseTotal,exercise) =>
-            exerciseTotal +
-            exercise.sets.reduce((setTotal, workoutSet) => {
-              if (!workoutSet.isCompleted) return setTotal;
-
-              const weight = exercise.isBodyweight
-                ? 0
-                : Number.parseFloat(workoutSet.weight) || 0;
-              const reps = Number.parseInt(workoutSet.reps, 10) || 0;
-
-              return setTotal + weight * reps;
-            }, 0),
-          0
-        ),
-      0
-    );
-
-const lastWorkout = dashboardWorkouts.reduce(
-  (latest, workout) =>
-    new Date(workout.completedAt).getTime() >
-    new Date(latest.completedAt).getTime()
-      ? workout
-      : latest,
-  dashboardWorkouts[0] ?? null
-);
+    const datesThisWeek = completedDates.filter((date) => date >= weekStart);
 
     return {
-      totalWorkouts: dashboardWorkouts.length,
-      workoutsThisWeek,
-      workoutDaysThisWeek,
-      streak: calculateStreak(dashboardWorkouts, weeklyWorkoutGoal),
-      totalVolume,
-      lastWorkout: lastWorkout?.completedAt ?? null,
+      workoutsThisWeek: datesThisWeek.length,
+      workoutDaysThisWeek: new Set(datesThisWeek.map(getDateKey)).size,
+      streak: calculateStreak(completedDates, weeklyWorkoutGoal),
+      lastWorkout: completedDates.length ? Math.max(...completedDates) : null,
     };
- }, [dashboardWorkouts, weeklyWorkoutGoal]);
+  }, [completedDates, weeklyWorkoutGoal]);
 
-  const recentWorkouts = dashboardWorkouts.slice(0, 4);
   const weeklyProgressPercent = Math.min(
   100,
   (stats.workoutDaysThisWeek / weeklyWorkoutGoal) * 100
@@ -388,6 +234,8 @@ const handleStartWorkout = () => {
       <View style={{ flex: 1 }}>
         <SearchFriendsScreen />
       </View>
+    ) : activeTab === 'COMPETE' ? (
+      <CompeteScreen />
     ) : (
       <ScrollView
         contentContainerStyle={styles.content}
@@ -528,17 +376,13 @@ const handleStartWorkout = () => {
 
               <Text style={styles.description}>
                 {isWorkoutActive
-                  ? `${workoutType} session started. Continue to your workout tracking screen when it is available.`
+                  ? `${workoutType} session in progress. Pick up where you left off.`
                   : 'Start a training session and begin recording your exercises, sets and reps.'}
               </Text>
 
               <TouchableOpacity
-                style={[
-                  styles.primaryButton,
-                  isWorkoutActive && styles.disabledButton,
-                ]}
+                style={styles.primaryButton}
                 onPress={handleStartWorkout}
-                disabled={false}
                 activeOpacity={0.85}
               ><Text style={styles.primaryButtonText}>
                 {isWorkoutActive ? 'CONTINUE WORKOUT' : 'START WORKOUT'}
@@ -574,11 +418,21 @@ const handleStartWorkout = () => {
             <View style={styles.sectionHeading}>
               <Text style={styles.sectionTitle}>RECENT SESSIONS</Text>
               <Text style={styles.sectionCaption}>
-                {dashboardWorkouts.length} COMPLETED
+                {completedDates.length} COMPLETED
               </Text>
             </View>
 
-            {recentWorkouts.length === 0 ? (
+            {loadFailed && (
+              <TouchableOpacity style={styles.emptyCard} onPress={loadDashboard}>
+                <Text style={styles.description}>
+                  {loaded
+                    ? 'Could not refresh. Tap to try again.'
+                    : 'Could not load your training history. Tap to try again.'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {recentWorkouts.length === 0 ? (loaded &&
               <View style={styles.emptyCard}>
                 <Text style={styles.cardEyebrow}>
                   YOUR JOURNEY STARTS HERE
@@ -591,14 +445,7 @@ const handleStartWorkout = () => {
               </View>
             ) : (
               recentWorkouts.map((workout) => {
-                const completedSets = workout.exercises.reduce(
-                  (total, exercise) =>
-                    total +
-                    exercise.sets.filter(
-                      (workoutSet) => workoutSet.isCompleted
-                    ).length,
-                  0
-                );
+                const completedSets = countCompletedSets(workout);
 
                 return (
                  <TouchableOpacity
@@ -611,7 +458,7 @@ const handleStartWorkout = () => {
 >
                     <View style={styles.historyTop}>
                       <Text style={styles.historyType}>
-                        {workout.workoutType} DAY
+                        {workout.workoutType}
                       </Text>
                       <Text style={styles.historyDate}>
                         {formatDate(workout.completedAt)}
@@ -620,6 +467,7 @@ const handleStartWorkout = () => {
 
                     <Text style={styles.historyExercises}>
                       {workout.exercises.length} exercises
+                      {waitingIds.has(workout.id) ? ' · WAITING TO UPLOAD' : ''}
                     </Text>
 
                     <View style={styles.historyBottom}>
@@ -661,9 +509,7 @@ const handleStartWorkout = () => {
 </TouchableOpacity>
           </>
            
-     ) : activeTab === 'COMPETE' ? (
-  <CompeteScreen />
-) : (
+     ) : (
   <ProfileScreen />
 )}
 

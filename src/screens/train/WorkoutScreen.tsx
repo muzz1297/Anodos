@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Modal,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,12 +10,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { apiRequest } from '../../lib/api';
+import { cleanRepsInput, cleanWeightInput } from '../../lib/units';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Workout'>;
 
@@ -56,11 +57,12 @@ export default function WorkoutScreen({ navigation }: Props) {
     addSet,
     updateSet,
     finishWorkout,
+    discardWorkout,
   } = useWorkoutStore();
 
   const [search, setSearch] = useState('');
   const [sessionName, setSessionName] = useState('');
-  const [showStartModal, setShowStartModal] = useState(true);
+  const [showStartModal, setShowStartModal] = useState(!isActive);
   const [selectedFilter, setSelectedFilter] = useState('All');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [exerciseLibrary, setExerciseLibrary] = useState<ExerciseOption[]>([]);
@@ -202,92 +204,9 @@ useEffect(() => {
         { text: 'Keep training', style: 'cancel' },
         {
           text: 'Finish workout',
-          onPress: async () => {
-            setShowStartModal(false);
-
-
-            const workoutSnapshot = {
-              workoutType,
-              unitPreference,
-              startedAt,
-              exercises: exercises.map((exercise) => ({
-                ...exercise,
-                sets: exercise.sets.map((workoutSet) => ({
-                  ...workoutSet,
-                })),
-              })),
-            };
-
-            const completedAt = Date.now();
-
-            // Save to local history first.
+          onPress: () => {
+            // Saved on this device; the dashboard uploads it when it opens.
             finishWorkout();
-
-            // Read the newly saved local workout ID.
-            const savedWorkout =
-              useWorkoutStore.getState().completedWorkouts[0];
-
-            if (!savedWorkout) {
-              Alert.alert(
-                'Workout not saved',
-                'The workout could not be saved locally.'
-              );
-              return;
-            }
-
-            try {
-              console.log(
-                  'WORKOUT SYNC PAYLOAD:',
-                   JSON.stringify(workoutSnapshot.exercises, null, 2)
-                         );
-           console.log('WORKOUT UNIT CHECK:', {
-  selectedUnit: workoutSnapshot.unitPreference,
-  firstSetWeight: workoutSnapshot.exercises[0]?.sets[0]?.weight,
-});
-
-await apiRequest('/api/workouts/sync', 'POST', {
-  client_id: savedWorkout.id,
-                workout_type: workoutSnapshot.workoutType,
-                unit_preference: workoutSnapshot.unitPreference,
-                started_at: new Date(
-                  workoutSnapshot.startedAt ?? completedAt
-                ).toISOString(),
-                completed_at: new Date(completedAt).toISOString(),
-                exercises: workoutSnapshot.exercises.map((exercise) => ({
-                  exerciseId: exercise.exerciseId,
-                  sets: exercise.sets.map((workoutSet) => ({
-                    setNumber: workoutSet.setNumber,
-                    weight:
-                      workoutSet.weight.trim() !== ''
-                        ? Number(workoutSet.weight)
-                        : null,
-                    reps:
-                      workoutSet.reps.trim() !== ''
-                        ? Number(workoutSet.reps)
-                        : null,
-                    rpe: workoutSet.rpe ?? null,
-                    notes: workoutSet.notes ?? null,
-                    isCompleted: workoutSet.isCompleted,
-                    loggedVia: workoutSet.loggedVia,
-                    cameraCountedReps:
-                      workoutSet.cameraCountedReps ?? null,
-                  })),
-                })),
-              });
-
-
-
-
-              console.log('WORKOUT SYNCED TO SUPABASE:', savedWorkout.id);
-            } catch (error) {
-              console.error('Workout cloud sync failed:', error);
-
-              Alert.alert(
-                'Saved on this device',
-                'Your workout is in local history, but cloud sync failed. You can retry syncing later.'
-              );
-            }
-
             navigation.goBack();
           },
         },
@@ -295,8 +214,23 @@ await apiRequest('/api/workouts/sync', 'POST', {
     );
   };
 
-      
-
+  const handleDiscard = () => {
+    Alert.alert(
+      'Discard workout?',
+      'Everything recorded in this session will be deleted.',
+      [
+        { text: 'Keep training', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => {
+            discardWorkout();
+            navigation.goBack();
+          },
+        },
+      ]
+    );
+  };
 
   return (
   <>
@@ -439,7 +373,9 @@ await apiRequest('/api/workouts/sync', 'POST', {
                     <TextInput
                       value={workoutSet.weight}
                       onChangeText={(value) =>
-                        updateSet(exercise.exerciseId, workoutSet.id, { weight: value })
+                        updateSet(exercise.exerciseId, workoutSet.id, {
+                          weight: cleanWeightInput(value),
+                        })
                       }
                       placeholder="0"
                       placeholderTextColor={colors.textMuted}
@@ -451,7 +387,9 @@ await apiRequest('/api/workouts/sync', 'POST', {
                   <TextInput
                     value={workoutSet.reps}
                     onChangeText={(value) =>
-                      updateSet(exercise.exerciseId, workoutSet.id, { reps: value })
+                      updateSet(exercise.exerciseId, workoutSet.id, {
+                        reps: cleanRepsInput(value),
+                      })
                     }
                     placeholder="0"
                     placeholderTextColor={colors.textMuted}
@@ -584,6 +522,13 @@ await apiRequest('/api/workouts/sync', 'POST', {
           </Text>
         </TouchableOpacity>
 
+        <TouchableOpacity
+          style={styles.discardButton}
+          onPress={handleDiscard}
+        >
+          <Text style={styles.discardButtonText}>DISCARD WORKOUT</Text>
+        </TouchableOpacity>
+
         <Text style={styles.footer}>
           EVERY REP COUNTS. EVERY SESSION BUILDS DISCIPLINE.
         </Text>
@@ -595,6 +540,16 @@ await apiRequest('/api/workouts/sync', 'POST', {
        
 
 const styles = StyleSheet.create({
+  discardButton: {
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  discardButtonText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: colors.ground,

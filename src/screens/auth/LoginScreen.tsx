@@ -1,6 +1,4 @@
 
-import { useWorkoutStore } from '../../store/workoutStore';
-
 import React, { useState } from 'react';
 import {
   View,
@@ -8,18 +6,17 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  Alert,
 } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Device from 'expo-device';
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { apiRequest } from '../../lib/api';
+import { startSession } from '../../services/session';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
@@ -31,9 +28,6 @@ export default function LoginScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(false);
 
 
-  const resetForAccount = useWorkoutStore(
-  (state) => state.resetForAccount
-);
   const handleContinue = async () => {
     setError('');
 
@@ -62,18 +56,9 @@ export default function LoginScreen({ navigation }: Props) {
       if (!result?.token) {
         throw new Error('Login response did not contain an authentication token.');
       }
-resetForAccount();
 
-await SecureStore.setItemAsync(
-  'anodos_auth_token',
-  result.token
-);
-
-// Clear locally stored data from the previous account.
-useWorkoutStore.getState().resetForAccount();
-
-navigation.replace('MainTabs');
-      // We will connect the authenticated dashboard next.
+      await startSession(result.token, result.user.id);
+      navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
     } catch (err) {
       setError(
         err instanceof Error

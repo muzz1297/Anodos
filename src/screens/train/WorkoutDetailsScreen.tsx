@@ -1,13 +1,14 @@
 import { useWorkoutStore } from '../../store/workoutStore';
 import React from 'react';
 import {
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { convertWeight as convertUnits } from '../../lib/units';
 import { colors, radii } from '../../theme';
 
 type Props = {
@@ -39,18 +40,11 @@ export default function WorkoutDetailsScreen({
 const convertWeight = (value: string | number) => {
   const weight = Number(value);
 
-  if (!Number.isFinite(weight)) return '—';
+  if (value === '' || !Number.isFinite(weight)) return '—';
 
-  if (recordedUnit === currentUnit) {
-    return Number(weight.toFixed(2)).toString();
-  }
-
-  const converted =
-    recordedUnit === 'kg'
-      ? weight * 2.2046226218
-      : weight / 2.2046226218;
-
-  return Number(converted.toFixed(2)).toString();
+  return String(
+    Number(convertUnits(weight, recordedUnit, currentUnit).toFixed(2))
+  );
 };
   const completedSets = workout.exercises.reduce(
     (total: number, exercise: any) =>

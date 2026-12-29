@@ -1,10 +1,14 @@
 
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../../navigation/RootNavigator';
+import type {
+  Rival,
+  RootStackParamList,
+} from '../../navigation/RootNavigator';
 
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,19 +27,10 @@ border: '#262C3A',
   orange: '#FF713B',
   orangeSoft: 'rgba(255,113,59,0.12)',
 };
-type Rival = {
-  connectionId: string;
-  friend: {
-    unique_id: string;
-    name: string | null;
-    username: string;
-    experience_level: string | null;
-  };
-  competeAccess: {
-    currentUser: boolean;
-    friend: boolean;
-  } | null;
-};
+
+const comingSoon = (feature: string) =>
+  Alert.alert(feature, 'This feature is coming soon to ANODOS.');
+
 export default function CompeteScreen() {
   const navigation =
   useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -129,9 +124,6 @@ return (
                 THE PEOPLE WHO PUSH YOU
               </Text>
             </View>
-            <TouchableOpacity>
-              <Text style={styles.viewAll}>VIEW ALL →</Text>
-            </TouchableOpacity>
           </View>
 
           {loadingRivals ? (
@@ -249,7 +241,11 @@ return (
               <Text style={styles.battleArrow}>EXPLORE →</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.battleCard} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.battleCard}
+              activeOpacity={0.8}
+              onPress={() => comingSoon('Consistency')}
+            >
               <View style={styles.battleIcon}>
                 <Text style={styles.battleEmoji}>🔥</Text>
               </View>
@@ -257,10 +253,14 @@ return (
               <Text style={styles.battleDescription}>
                 Who shows up more?
               </Text>
-              <Text style={styles.battleArrow}>EXPLORE →</Text>
+              <Text style={styles.battleArrow}>COMING SOON</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.battleCard} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.battleCard}
+              activeOpacity={0.8}
+              onPress={() => comingSoon('Challenges')}
+            >
               <View style={styles.battleIcon}>
                 <Text style={styles.battleEmoji}>🎯</Text>
               </View>
@@ -268,10 +268,14 @@ return (
               <Text style={styles.battleDescription}>
                 Set a target. Beat it.
               </Text>
-              <Text style={styles.battleArrow}>EXPLORE →</Text>
+              <Text style={styles.battleArrow}>COMING SOON</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.battleCard} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.battleCard}
+              activeOpacity={0.8}
+              onPress={() => comingSoon('Leaderboard')}
+            >
               <View style={styles.battleIcon}>
                 <Text style={styles.battleEmoji}>📊</Text>
               </View>
@@ -279,7 +283,7 @@ return (
               <Text style={styles.battleDescription}>
                 See who's leading.
               </Text>
-              <Text style={styles.battleArrow}>EXPLORE →</Text>
+              <Text style={styles.battleArrow}>COMING SOON</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -345,6 +349,7 @@ return (
           <TouchableOpacity
             style={styles.premiumButton}
             activeOpacity={0.85}
+            onPress={() => comingSoon('ANODOS COMPETE')}
           >
             <Text style={styles.premiumButtonText}>
               START YOUR FREE MONTH →
@@ -750,7 +755,7 @@ content: {
   flexGrow: 1,
   width: '100%',
   backgroundColor: '#0B0E14',
-  paddingHorizontal: 0,
+  paddingHorizontal: 22,
   paddingTop: 18,
   paddingBottom: 40,  
 },

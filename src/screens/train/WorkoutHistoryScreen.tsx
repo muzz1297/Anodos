@@ -1,7 +1,7 @@
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  SafeAreaView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,111 +9,28 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import DateTimePicker, {
-  DateTimePickerEvent,
-} from '@react-native-community/datetimepicker';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { apiRequest } from '../../lib/api';
+import {
+  countCompletedSets,
+  fromCloudWorkout,
+  getDateKey,
+  mergeWorkouts,
+  type HistoryWorkout,
+} from '../../lib/workouts';
+import { syncPendingWorkouts } from '../../services/workoutSync';
+import { useWorkoutStore } from '../../store/workoutStore';
 
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorkoutHistory'>;
 
-type HistoryWorkout = {
-  id: string;
-  workoutType: string;
-  completedAt: number;
-  durationSeconds: number;
-  unitPreference?: 'kg' | 'lb';
-  exercises: {
-    exerciseId?: string;
-    name: string;
-    muscleGroup?: string;
-    isBodyweight?: boolean;
-    sets: {
-      id?: string;
-      setNumber?: number;
-      isCompleted: boolean;
-      weight: string;
-      reps: string;
-    }[];
-  }[];
-};
-
 type DateFilter = 'ALL' | '7' | '30';
 
-const asNumber = (value: unknown, fallback = 0) => {
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-};
-
-const normalizeCloudWorkout = (row: any): HistoryWorkout | null => {
-  if (!row || typeof row !== 'object') return null;
-
-  const rawExercises = Array.isArray(row.exercises) ? row.exercises : [];
-
-  const exercises = rawExercises.map((entry: any) => {
-    const exerciseInfo = entry.exercise ?? entry.exerciseRecord ?? entry;
-    const rawSets = Array.isArray(entry.sets) ? entry.sets : [];
-
-    return {
-      exerciseId: String(
-        entry.exerciseId ?? entry.exercise_id ?? exerciseInfo.id ?? ''
-      ),
-      name: String(
-        exerciseInfo.name ?? entry.name ?? 'Exercise'
-      ),
-      muscleGroup: String(
-        exerciseInfo.muscleGroup ?? exerciseInfo.muscle_group ?? ''
-      ),
-      isBodyweight: Boolean(
-        exerciseInfo.isBodyweight ??
-        exerciseInfo.is_bodyweight ??
-        entry.isBodyweight ??
-        entry.is_bodyweight
-      ),
-      sets: rawSets.map((set: any, index: number) => ({
-        id: String(set.id ?? `${index}`),
-        setNumber: asNumber(set.setNumber ?? set.set_number, index + 1),
-        isCompleted: Boolean(set.isCompleted ?? set.is_completed),
-        weight: String(set.weight ?? '0'),
-        reps: String(set.reps ?? '0'),
-      })),
-    };
-  });
-
-  const dateValue =
-    row.completedAt ??
-    row.completed_at ??
-    row.finishedAt ??
-    row.finished_at ??
-    row.createdAt ??
-    row.created_at;
-
-  const completedAt =
-    typeof dateValue === 'number'
-      ? dateValue
-      : dateValue
-        ? new Date(dateValue).getTime()
-        : Date.now();
-
-return {
-  id: String(row.clientId ?? row.client_id ?? row.id ?? completedAt),
-  workoutType: String(
-    row.workoutType ?? row.workout_type ?? row.type ?? 'WORKOUT'
-  ),
-  completedAt: Number.isFinite(completedAt) ? completedAt : Date.now(),
-  durationSeconds: asNumber(
-    row.durationSeconds ?? row.duration_seconds ?? row.duration
-  ),
-
-  // Cloud workout weights are normalized and stored in KG.
-  unitPreference: 'kg',
-
-  exercises,
-};
-};
+const PAGE_SIZE = 100;
 
 const formatDate = (timestamp: number) =>
   new Date(timestamp).toLocaleDateString();
@@ -134,8 +51,11 @@ export default function WorkoutHistoryScreen({
 }: Props) {
 
 
-  const [cloudWorkouts, setCloudWorkouts] =
-    useState<HistoryWorkout[] | null>(null);
+  const waitingWorkouts = useWorkoutStore((state) => state.completedWorkouts);
+  const [cloudWorkouts, setCloudWorkouts] = useState<HistoryWorkout[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilter>('ALL');
@@ -143,62 +63,45 @@ export default function WorkoutHistoryScreen({
  const [showDatePicker, setShowDatePicker] = useState(false);
  const [temporaryDate, setTemporaryDate] = useState(new Date());
 
-  useEffect(() => {
-    let mounted = true;
+  const loadPage = useCallback(async (offset: number) => {
+    try {
+      setLoading(true);
+      setError('');
 
-    const loadHistory = async () => {
-      try {
-        const response = await apiRequest('/api/workouts/history');
+      // A workout must not go missing while its upload is running.
+      if (offset === 0) await syncPendingWorkouts();
 
-        const rows = Array.isArray(response)
-          ? response
-          : Array.isArray(response?.workouts)
-            ? response.workouts
-            : Array.isArray(response?.history)
-              ? response.history
-              : null;
+      const response = await apiRequest(
+        `/api/workouts/history?limit=${PAGE_SIZE}&offset=${offset}`
+      );
+      const page: HistoryWorkout[] = response.workouts.map(fromCloudWorkout);
 
-        if (!rows) {
-          throw new Error('Workout history response was not a list.');
-        }
-
-        const normalized = rows
-          .map(normalizeCloudWorkout)
-          .filter(
-            (workout: HistoryWorkout | null): workout is HistoryWorkout =>
-              workout !== null
-          );
-
-        if (mounted) setCloudWorkouts(normalized);
-      } catch (error) {
-        console.warn('Could not load workout history.', error);
-      if (mounted) setCloudWorkouts([]);
-      }
-    };
-
-    loadHistory();
-
-    return () => {
-      mounted = false;
-    };
+      setTotal(response.total);
+      setCloudWorkouts((current) =>
+        offset === 0 ? page : mergeWorkouts(page, current)
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to load your history.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-const allWorkouts = useMemo<HistoryWorkout[]>(() => {
-  return [...(cloudWorkouts ?? [])].sort(
-    (a, b) => b.completedAt - a.completedAt
+  useEffect(() => {
+    loadPage(0);
+  }, [loadPage]);
+
+  const allWorkouts = useMemo(
+    () => mergeWorkouts(cloudWorkouts, waitingWorkouts),
+    [cloudWorkouts, waitingWorkouts]
   );
-}, [cloudWorkouts]);
 
   const filteredWorkouts = useMemo(() => {
     const now = Date.now();
     const query = search.trim().toLowerCase();
-    const dateQuery = specificDate
-  ? `${specificDate.getFullYear()}-${String(
-      specificDate.getMonth() + 1
-    ).padStart(2, '0')}-${String(
-      specificDate.getDate()
-    ).padStart(2, '0')}`
-  : '';
+    const dateQuery = specificDate ? getDateKey(specificDate.getTime()) : '';
 
     return allWorkouts.filter((workout) => {
       if (
@@ -209,10 +112,7 @@ const allWorkouts = useMemo<HistoryWorkout[]>(() => {
       }
 
       if (dateQuery) {
-        const workoutDate = new Date(workout.completedAt)
-          .toLocaleDateString('en-CA');
-
-        if (workoutDate !== dateQuery) return false;
+        if (getDateKey(workout.completedAt) !== dateQuery) return false;
       } else if (dateFilter !== 'ALL') {
         const days = Number(dateFilter);
         const cutoff = now - days * 24 * 60 * 60 * 1000;
@@ -297,7 +197,22 @@ const allWorkouts = useMemo<HistoryWorkout[]>(() => {
   </Text>
 </TouchableOpacity>
 
-{showDatePicker && (
+{showDatePicker && Platform.OS === 'android' && (
+  // Android shows its own dialog with its own buttons.
+  <DateTimePicker
+    value={temporaryDate}
+    mode="date"
+    maximumDate={new Date()}
+    onValueChange={(_event, date) => {
+      setShowDatePicker(false);
+      setSpecificDate(date);
+      setDateFilter('ALL');
+    }}
+    onDismiss={() => setShowDatePicker(false)}
+  />
+)}
+
+{showDatePicker && Platform.OS !== 'android' && (
   <View
     style={{
       backgroundColor: colors.surface,
@@ -313,14 +228,8 @@ const allWorkouts = useMemo<HistoryWorkout[]>(() => {
       mode="date"
       display="inline"
       maximumDate={new Date()}
-      onChange={(
-        event: DateTimePickerEvent,
-        selectedDate?: Date
-      ) => {
-        if (selectedDate) {
-          setTemporaryDate(selectedDate);
-        }
-      }}
+      themeVariant="dark"
+      onValueChange={(_event, date) => setTemporaryDate(date)}
     />
 
     <View
@@ -353,7 +262,17 @@ const allWorkouts = useMemo<HistoryWorkout[]>(() => {
   </View>
 )}
 
-        {filteredWorkouts.length === 0 ? (
+        {error ? (
+          <TouchableOpacity
+            style={styles.emptyCard}
+            onPress={() => loadPage(cloudWorkouts.length)}
+          >
+            <Text style={styles.emptyTitle}>COULD NOT LOAD HISTORY</Text>
+            <Text style={styles.emptyText}>{error} Tap to try again.</Text>
+          </TouchableOpacity>
+        ) : null}
+
+        {filteredWorkouts.length === 0 ? (!loading && !error &&
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>NO SESSIONS FOUND</Text>
             <Text style={styles.emptyText}>
@@ -362,12 +281,7 @@ const allWorkouts = useMemo<HistoryWorkout[]>(() => {
           </View>
         ) : (
           filteredWorkouts.map((workout) => {
-            const completedSets = workout.exercises.reduce(
-              (total, exercise) =>
-                total +
-                exercise.sets.filter((set) => set.isCompleted).length,
-              0
-            );
+            const completedSets = countCompletedSets(workout);
 
             return (
               <TouchableOpacity
@@ -405,6 +319,19 @@ const allWorkouts = useMemo<HistoryWorkout[]>(() => {
             );
           })
         )}
+
+        {loading ? (
+          <Text style={styles.emptyText}>Loading...</Text>
+        ) : !error && cloudWorkouts.length < total ? (
+          <TouchableOpacity
+            style={styles.emptyCard}
+            onPress={() => loadPage(cloudWorkouts.length)}
+          >
+            <Text style={styles.cardLink}>
+              LOAD OLDER WORKOUTS ({total - cloudWorkouts.length})
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </ScrollView>
     </SafeAreaView>
   );

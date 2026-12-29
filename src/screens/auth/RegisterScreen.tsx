@@ -1,6 +1,3 @@
-
-import { useWorkoutStore } from '../../store/workoutStore';
-
 import React, { useState } from 'react';
 import {
   View,
@@ -8,20 +5,19 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
-import * as SecureStore from 'expo-secure-store';
 import * as Device from 'expo-device';
 
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { apiRequest } from '../../lib/api';
+import { startSession } from '../../services/session';
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
 const EXPERIENCE_LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
@@ -39,6 +35,7 @@ export default function RegisterScreen({ navigation }: Props) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const toggleGoal = (goal: string) => {
     setGoals((current) =>
@@ -70,8 +67,8 @@ const handleRegister = async () => {
     return;
   }
 
-  if (password.length < 8) {
-    setError('Password must contain at least 8 characters.');
+  if (password.length < 8 || password.length > 72) {
+    setError('Password must contain 8-72 characters.');
     return;
   }
 if (weeklyWorkoutGoal === null) {
@@ -84,6 +81,8 @@ if (weeklyWorkoutGoal === null) {
   }
 
   try {
+    setLoading(true);
+
 const result = await apiRequest('/api/auth/register', 'POST', {
   name: name.trim(),
   email: email.trim().toLowerCase(),
@@ -105,17 +104,14 @@ if (!result?.token) {
   throw new Error('Registration response did not contain an authentication token.');
 }
 
-await SecureStore.setItemAsync('anodos_auth_token', result.token);
-
-useWorkoutStore.getState().resetForAccount();
-
-navigation.replace('MainTabs');
-
-   
+await startSession(result.token, result.user.id);
+navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
   } catch (err) {
     setError(
       err instanceof Error ? err.message : 'Unable to create your account.'
     );
+  } finally {
+    setLoading(false);
   }
 };
 
@@ -330,11 +326,14 @@ navigation.replace('MainTabs');
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={[styles.primaryButton, loading && { opacity: 0.6 }]}
             onPress={handleRegister}
             activeOpacity={0.85}
+            disabled={loading}
           >
-            <Text style={styles.primaryButtonText}>CREATE MY ACCOUNT</Text>
+            <Text style={styles.primaryButtonText}>
+              {loading ? 'CREATING ACCOUNT...' : 'CREATE MY ACCOUNT'}
+            </Text>
           </TouchableOpacity>
 
           <View style={styles.footer}>

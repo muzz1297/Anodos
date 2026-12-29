@@ -1,22 +1,50 @@
-
+import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { DeviceEventEmitter } from 'react-native';
 
-export const API_BASE_URL = 'http://172.20.10.2:8080';
+export const AUTH_TOKEN_KEY = 'anodos_auth_token';
+export const SESSION_EXPIRED_EVENT = 'ANODOS_SESSION_EXPIRED';
+
+function resolveBaseUrl(): string {
+  const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+
+  if (configured) return configured.replace(/\/+$/, '');
+
+  // In development the backend runs on the same computer as Expo.
+  const devHost = Constants.expoConfig?.hostUri?.split(':')[0];
+
+  return devHost ? `http://${devHost}:8080` : '';
+}
+
+export const API_BASE_URL = resolveBaseUrl();
+
+/** The server answered with an error. Network failures are plain Errors. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
 
 export async function apiRequest(
   endpoint: string,
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET',
   body?: Record<string, unknown>,
+  timeoutMs = 15000,
 ) {
-  const controller = new AbortController();
+  if (!API_BASE_URL) {
+    throw new Error('EXPO_PUBLIC_API_URL is not set for this build.');
+  }
 
-  const timeout = setTimeout(() => {
-    controller.abort();
-  }, 15000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const token = await SecureStore.getItemAsync('anodos_auth_token');
+    const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
 
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       method,
@@ -34,8 +62,9 @@ export async function apiRequest(
     try {
       data = responseText ? JSON.parse(responseText) : {};
     } catch {
-      throw new Error(
-        `Server returned a non-JSON response (${response.status}): ${responseText.slice(0, 200)}`
+      throw new ApiError(
+        `The server sent an unexpected response (${response.status}).`,
+        response.status
       );
     }
 
@@ -48,12 +77,12 @@ export async function apiRequest(
           'DEVICE_SESSION_REVOKED',
           'SESSION_REVOKED',
           'SESSION_INVALID',
-        ].includes(errorCode)
+        ].includes(errorCode) &&
+        // A late answer for an old token must not end a newer session.
+        (await SecureStore.getItemAsync(AUTH_TOKEN_KEY)) === token
       ) {
-        await SecureStore.deleteItemAsync('anodos_auth_token');
-        DeviceEventEmitter.emit('ANODOS_SESSION_EXPIRED');
-
-        return {};
+        await SecureStore.deleteItemAsync(AUTH_TOKEN_KEY);
+        DeviceEventEmitter.emit(SESSION_EXPIRED_EVENT);
       }
 
       const errorMessage =
@@ -63,14 +92,14 @@ export async function apiRequest(
             data?.message ||
             'API request failed.';
 
-      throw new Error(errorMessage);
+      throw new ApiError(errorMessage, response.status, errorCode);
     }
 
     return data;
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error(
-        'Server did not respond within 15 seconds. Check that the ANODOS backend is running.',
+        'The server is taking too long to respond. Check your connection and try again.',
       );
     }
 

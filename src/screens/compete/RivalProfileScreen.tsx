@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
@@ -38,7 +39,7 @@ export default function RivalProfileScreen() {
   const initial = displayName.charAt(0).toUpperCase();
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
@@ -170,7 +171,7 @@ export default function RivalProfileScreen() {
   style={styles.battleCard}
   activeOpacity={0.8}
   disabled={!isCompeteActive}
-  onPress={() => navigation.navigate('PRBattles')}
+  onPress={() => navigation.navigate('PRBattles', { rival })}
 >
 
             <View style={styles.battleInfo}>
@@ -202,14 +203,7 @@ export default function RivalProfileScreen() {
               </Text>
             </View>
 
-            <Text
-  style={[
-    styles.battleLock,
-    isCompeteActive && { color: '#45C486' },
-  ]}
->
-  {isCompeteActive ? 'ACTIVE' : 'LOCKED'}
-</Text>
+            <Text style={styles.battleLock}>SOON</Text>
           </View>
 
           <View style={styles.battleCard}>
@@ -224,14 +218,7 @@ export default function RivalProfileScreen() {
               </Text>
             </View>
 
-            <Text
-  style={[
-    styles.battleLock,
-    isCompeteActive && { color: '#45C486' },
-  ]}
->
-  {isCompeteActive ? 'ACTIVE' : 'LOCKED'}
-</Text>
+            <Text style={styles.battleLock}>SOON</Text>
           </View>
         </View>
 
@@ -262,7 +249,7 @@ export default function RivalProfileScreen() {
           BUILT BY DISCIPLINE. PROVEN BY CONSISTENCY.
         </Text>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -273,7 +260,7 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingTop: 55,
+    paddingTop: 18,
     paddingBottom: 45,
   },
   header: {
