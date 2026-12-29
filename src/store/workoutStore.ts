@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { convertWeight, type WeightUnit } from '../lib/units';
+
 export interface ActiveSet {
   id: string;
   setNumber: number;
@@ -40,8 +42,15 @@ interface WorkoutState {
   unitPreference: 'kg' | 'lb';
   exercises: ActiveExercise[];
   startedAt: number | null;
+  /** Finished workouts that are not uploaded yet, newest first. */
   completedWorkouts: CompletedWorkout[];
+  /** The user this data belongs to. */
+  accountId: string | null;
   resetForAccount: () => void;
+  switchAccount: (userId: string) => void;
+  adoptAccount: (userId: string) => void;
+  markSynced: (workoutId: string) => void;
+  discardWorkout: () => void;
 
   startWorkout: (type: string) => void;
 toggleUnit: () => void;
@@ -71,24 +80,14 @@ const createSet = (setNumber: number): ActiveSet => ({
   loggedVia: 'MANUAL',
 });
 
-const convertWeight = (
-  value: string,
-  from: 'kg' | 'lb',
-  to: 'kg' | 'lb'
-): string => {
-  if (!value.trim()) return '';
+const convertInput = (value: string, from: WeightUnit, to: WeightUnit) => {
+  const weight = Number(value);
 
-  const number = Number(value);
+  if (!value.trim() || !Number.isFinite(weight)) return value;
 
-  if (!Number.isFinite(number)) return value;
-
-  const converted =
-    from === 'kg'
-      ? number * 2.2046226218
-      : number / 2.2046226218;
-
-  return converted.toFixed(2).replace(/\.?0+$/, '');
+  return String(Number(convertWeight(weight, from, to).toFixed(2)));
 };
+
 export const useWorkoutStore = create<WorkoutState>()(
   persist(
     (set, get) => ({
@@ -98,6 +97,7 @@ export const useWorkoutStore = create<WorkoutState>()(
       exercises: [],
       startedAt: null,
       completedWorkouts: [],
+      accountId: null,
 
       startWorkout: (type) =>
         set({
@@ -114,7 +114,32 @@ resetForAccount: () =>
     exercises: [],
     startedAt: null,
     completedWorkouts: [],
+    accountId: null,
   }),
+
+      // Logging in again after a session expired keeps the user's own data.
+      switchAccount: (userId) => {
+        if (get().accountId === userId) return;
+
+        get().resetForAccount();
+        set({ accountId: userId });
+      },
+
+      // Data saved before accounts were tracked belongs to whoever is logged in.
+      adoptAccount: (userId) => {
+        if (get().accountId === null) set({ accountId: userId });
+      },
+
+      markSynced: (workoutId) =>
+        set((state) => ({
+          completedWorkouts: state.completedWorkouts.filter(
+            (workout) => workout.id !== workoutId
+          ),
+        })),
+
+      discardWorkout: () =>
+        set({ isActive: false, exercises: [], startedAt: null }),
+
      toggleUnit: () => {
   const state = get();
 
@@ -126,7 +151,7 @@ resetForAccount: () =>
       ...exercise,
       sets: exercise.sets.map((workoutSet) => ({
         ...workoutSet,
-        weight: convertWeight(
+        weight: convertInput(
           workoutSet.weight,
           currentState.unitPreference,
           newUnit
@@ -147,7 +172,7 @@ setUnitPreference: (unit) => {
       ...exercise,
       sets: exercise.sets.map((workoutSet) => ({
         ...workoutSet,
-        weight: convertWeight(
+        weight: convertInput(
           workoutSet.weight,
           currentState.unitPreference,
           unit
@@ -280,6 +305,12 @@ setUnitPreference: (unit) => {
       partialize: (state) => ({
         unitPreference: state.unitPreference,
         completedWorkouts: state.completedWorkouts,
+        accountId: state.accountId,
+        // The workout in progress survives the app being closed.
+        isActive: state.isActive,
+        workoutType: state.workoutType,
+        exercises: state.exercises,
+        startedAt: state.startedAt,
       }),
     }
   )

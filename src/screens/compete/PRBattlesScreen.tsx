@@ -8,10 +8,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useRoute, type RouteProp } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { apiRequest } from '../../lib/api';
-import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { formatWeight } from '../../lib/units';
+import type {
+  Rival,
+  RootStackParamList,
+} from '../../navigation/RootNavigator';
 
 const C = {
   bg: '#0B0E14',
@@ -23,20 +27,6 @@ const C = {
   orange: '#FF713B',
   orangeSoft: 'rgba(255,113,59,0.12)',
   green: '#45D483',
-};
-
-type Rival = {
-  connectionId: string;
-  friend: {
-    unique_id: string;
-    name: string | null;
-    username: string;
-    experience_level: string | null;
-  };
-  competeAccess: {
-    currentUser: boolean;
-    friend: boolean;
-  } | null;
 };
 
 type PersonalRecord = {
@@ -61,32 +51,37 @@ type BattleResponse = {
   rivalUnitPreference: 'kg' | 'lb';
 };
 
-const formatWeight = (weight: number, unit: 'kg' | 'lb') => {
-  const convertedWeight =
-    unit === 'lb' ? weight * 2.20462262 : weight;
+// Same rule the server uses for records: heavier wins, then more reps.
+// Bodyweight exercises have no weight, so there the reps decide.
+const compareRecords = (mine: PersonalRecord, theirs: PersonalRecord) =>
+  mine.weight - theirs.weight || mine.reps - theirs.reps;
 
-  return `${convertedWeight.toFixed(1)} ${unit}`;
-};
+const formatRecord = (record: PersonalRecord, unit: 'kg' | 'lb') =>
+  record.exercise.is_bodyweight
+    ? 'Bodyweight'
+    : `${formatWeight(record.weight, unit)} ${unit}`;
 
 export default function PRBattlesScreen() {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const chosenRival =
+    useRoute<RouteProp<RootStackParamList, 'PRBattles'>>().params?.rival;
 
   const [rivals, setRivals] = useState<Rival[]>([]);
   const [loadingRivals, setLoadingRivals] = useState(true);
   const [selectedRival, setSelectedRival] = useState<Rival | null>(null);
   const [battleData, setBattleData] = useState<BattleResponse | null>(null);
   const [loadingBattle, setLoadingBattle] = useState(false);
+  const [rivalsError, setRivalsError] = useState('');
   const [error, setError] = useState('');
 
   const loadRivals = async () => {
     try {
-      setError('');
+      setLoadingRivals(true);
+      setRivalsError('');
       const response = await apiRequest('/api/friends');
       setRivals(response.friends || []);
     } catch (err) {
       console.error('PR battle friends error:', err);
-      setError('Unable to load your gym circle.');
+      setRivalsError('Unable to load your gym circle.');
     } finally {
       setLoadingRivals(false);
     }
@@ -94,6 +89,7 @@ export default function PRBattlesScreen() {
 
   useEffect(() => {
     loadRivals();
+    if (chosenRival) selectRival(chosenRival);
   }, []);
 
   const selectRival = async (rival: Rival) => {
@@ -204,9 +200,9 @@ export default function PRBattlesScreen() {
           <ActivityIndicator color={C.orange} />
           <Text style={styles.messageText}>Loading your rivals...</Text>
         </View>
-      ) : error ? (
+      ) : rivalsError ? (
         <View style={styles.messageCard}>
-          <Text style={styles.messageText}>{error}</Text>
+          <Text style={styles.messageText}>{rivalsError}</Text>
           <TouchableOpacity onPress={loadRivals}>
             <Text style={styles.retryText}>TRY AGAIN →</Text>
           </TouchableOpacity>
@@ -268,14 +264,14 @@ export default function PRBattlesScreen() {
       item =>
         item.myRecord &&
         item.rivalRecord &&
-        item.myRecord.weight > item.rivalRecord.weight
+        compareRecords(item.myRecord, item.rivalRecord) > 0
     ).length;
 
     const rivalWins = comparisons.filter(
       item =>
         item.myRecord &&
         item.rivalRecord &&
-        item.rivalRecord.weight > item.myRecord.weight
+        compareRecords(item.myRecord, item.rivalRecord) < 0
     ).length;
 
     return (
@@ -338,8 +334,10 @@ export default function PRBattlesScreen() {
             let result = 'NO COMPARISON';
 
             if (mine && theirs) {
-              if (mine.weight > theirs.weight) result = 'YOU LEAD';
-              else if (theirs.weight > mine.weight) result = 'RIVAL LEADS';
+              const lead = compareRecords(mine, theirs);
+
+              if (lead > 0) result = 'YOU LEAD';
+              else if (lead < 0) result = 'RIVAL LEADS';
               else result = 'TIED';
             } else if (mine) {
               result = 'ONLY YOUR PR';
@@ -374,7 +372,8 @@ export default function PRBattlesScreen() {
                     <Text style={styles.recordLabel}>YOUR PR</Text>
                     <Text style={styles.recordWeight}>
                     {mine
-                      ? formatWeight(mine.weight,battleData?.currentUserUnitPreference || 'kg'): '—'}
+                      ? formatRecord(mine, battleData?.currentUserUnitPreference || 'kg')
+                      : '—'}
                     </Text>
                     {mine && (
                       <Text style={styles.recordReps}>
@@ -390,7 +389,9 @@ export default function PRBattlesScreen() {
                       {rivalName.toUpperCase()} PR
                     </Text>
                     <Text style={styles.recordWeight}>
-                     {theirs ? formatWeight(theirs.weight,battleData?.rivalUnitPreference || 'kg'): '—'}
+                     {theirs
+                        ? formatRecord(theirs, battleData?.rivalUnitPreference || 'kg')
+                        : '—'}
                     </Text>
                     {theirs && (
                       <Text style={styles.recordReps}>
@@ -408,7 +409,7 @@ export default function PRBattlesScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={styles.container}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -442,7 +443,7 @@ export default function PRBattlesScreen() {
           BUILT BY DISCIPLINE. PROVEN BY CONSISTENCY.
         </Text>
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

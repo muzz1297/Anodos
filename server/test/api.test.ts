@@ -1,0 +1,314 @@
+// Runs the real API against a throwaway Postgres database.
+// Skipped unless TEST_DATABASE_URL is set. See the README.
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { after, before, describe, test } from 'node:test';
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+
+describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => {
+  let baseUrl = '';
+  let server: Server;
+  let prisma: typeof import('../src/app').prisma;
+  let counter = 0;
+  const runId = Date.now().toString(36);
+
+  before(async () => {
+    process.env.DATABASE_URL = databaseUrl;
+    process.env.DIRECT_URL = databaseUrl;
+    process.env.JWT_SECRET = 'test-secret';
+    process.env.SUPABASE_URL = 'http://localhost:1';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
+
+    const { app, prisma: client } = require('../src/app') as typeof import('../src/app');
+    prisma = client;
+
+    for (const [exercise_id, is_bodyweight] of [
+      ['bench-press', false],
+      ['push-ups', true],
+    ] as const) {
+      await prisma.exercise.upsert({
+        where: { exercise_id },
+        update: {},
+        create: {
+          exercise_id,
+          name: exercise_id,
+          muscle_group: 'Chest',
+          is_bodyweight,
+        },
+      });
+    }
+
+    server = app.listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  after(async () => {
+    server?.close();
+    await prisma?.$disconnect();
+  });
+
+  const call = async (
+    method: string,
+    path: string,
+    { token, body }: { token?: string; body?: unknown } = {}
+  ) => {
+    const response = await fetch(baseUrl + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+
+    return { status: response.status, data: (await response.json()) as any };
+  };
+
+  const PASSWORD = 'correct horse';
+
+  const register = async () => {
+    const username = `u${runId}${counter++}`;
+    const email = `${username}@test.dev`;
+    const { status, data } = await call('POST', '/api/auth/register', {
+      body: {
+        email,
+        username,
+        password: PASSWORD,
+        terms_accepted: true,
+        terms_version: '1.0',
+      },
+    });
+    assert.equal(status, 201, JSON.stringify(data));
+
+    return { email, token: data.token as string, user: data.user };
+  };
+
+  const login = (email: string, password: unknown = PASSWORD) =>
+    call('POST', '/api/auth/login', { body: { email, password } });
+
+  const workout = (client_id: string, exercises: object[]) => ({
+    client_id,
+    workout_type: 'Push',
+    unit_preference: 'kg',
+    started_at: '2026-01-01T10:00:00Z',
+    completed_at: '2026-01-01T11:00:00Z',
+    exercises,
+  });
+
+  const set = (weight: number | null, reps: number) => ({
+    weight,
+    reps,
+    isCompleted: true,
+  });
+
+  test('login and register never return secrets', async () => {
+    const { email, user } = await register();
+    const { status, data } = await login(email);
+
+    assert.equal(status, 200);
+    for (const returned of [user, data.user]) {
+      for (const field of [
+        'password_hash',
+        'password_reset_token_hash',
+        'password_reset_expires_at',
+        'session_version',
+      ]) {
+        assert.ok(!(field in returned), `${field} was returned`);
+      }
+    }
+  });
+
+  test('a non-text password is a 400, not a crash', async () => {
+    const { email } = await register();
+    assert.equal((await login(email, 12345678)).status, 400);
+  });
+
+  test('repeated wrong passwords are blocked', async () => {
+    const { email } = await register();
+    for (let i = 0; i < 10; i++) {
+      assert.equal((await login(email, 'wrong password')).status, 401);
+    }
+    assert.equal((await login(email)).status, 429);
+
+    // Another account on the same network is not affected.
+    const other = await register();
+    assert.equal((await login(other.email)).status, 200);
+  });
+
+  test('an expired token tells the app to log out', async () => {
+    const { status, data } = await call('GET', '/api/auth/me', {
+      token: 'not-a-valid-token',
+    });
+    assert.equal(status, 401);
+    assert.equal(data.code, 'SESSION_INVALID');
+  });
+
+  test('logout ends the session on the server', async () => {
+    const { token } = await register();
+    assert.equal(
+      (await call('POST', '/api/auth/logout', { token })).status,
+      200
+    );
+    assert.equal((await call('GET', '/api/auth/me', { token })).status, 401);
+  });
+
+  test('changing the password logs out other devices only', async () => {
+    const { email, token } = await register();
+    const other = (await login(email)).data.token;
+
+    const change = await call('PATCH', '/api/auth/change-password', {
+      token,
+      body: { currentPassword: PASSWORD, newPassword: 'a new password' },
+    });
+    assert.equal(change.status, 200);
+    assert.equal((await call('GET', '/api/auth/me', { token })).status, 200);
+    assert.equal(
+      (await call('GET', '/api/auth/me', { token: other })).status,
+      401
+    );
+  });
+
+  test('expired sessions are not listed as active', async () => {
+    const { email, token, user } = await register();
+    await login(email);
+    await prisma.deviceSession.updateMany({
+      where: { user_id: user.id },
+      data: { created_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+    });
+    await login(email);
+
+    const { data } = await call('GET', '/api/auth/sessions', { token });
+    assert.equal(data.sessions.length, 1);
+  });
+
+  test('syncing saves the workout once and keeps the best record', async () => {
+    const { token } = await register();
+    const body = workout(`${runId}-sync`, [
+      { exerciseId: 'bench-press', sets: [set(100, 5), set(100, 8), set(90, 12)] },
+      { exerciseId: 'push-ups', sets: [set(null, 30)] },
+    ]);
+
+    // The app retries while the first request is still running.
+    const results = await Promise.all([
+      call('POST', '/api/workouts/sync', { token, body }),
+      call('POST', '/api/workouts/sync', { token, body }),
+    ]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 201]);
+
+    const history = await call('GET', '/api/workouts/history', { token });
+    assert.equal(history.data.total, 1);
+    assert.equal(history.data.workouts[0].exercises[0].sets.length, 3);
+
+    const lighter = workout(`${runId}-sync2`, [
+      { exerciseId: 'bench-press', sets: [set(95, 20)] },
+    ]);
+    await call('POST', '/api/workouts/sync', { token, body: lighter });
+
+    const { data } = await call('GET', '/api/personal-records', { token });
+    const records = Object.fromEntries(
+      data.records.map((r: any) => [r.exercise_id, [r.weight, r.reps]])
+    );
+    assert.deepEqual(records, { 'bench-press': [100, 8], 'push-ups': [0, 30] });
+  });
+
+  test('invalid workouts are a 400 with a reason', async () => {
+    const { token } = await register();
+    for (const exercises of [
+      [{ exerciseId: 'bench-press', sets: [set(100, 5.5)] }],
+      [{ exerciseId: 'no-such-exercise', sets: [set(100, 5)] }],
+    ]) {
+      const { status } = await call('POST', '/api/workouts/sync', {
+        token,
+        body: workout(`${runId}-bad`, exercises),
+      });
+      assert.equal(status, 400);
+    }
+  });
+
+  test('history pages and the summary covers everything', async () => {
+    const { token, user } = await register();
+    await prisma.workoutSession.createMany({
+      data: Array.from({ length: 60 }, (_, day) => ({
+        user_id: user.id,
+        workout_type: 'Push',
+        started_at: new Date(2026, 0, day + 1, 10),
+        completed_at: new Date(2026, 0, day + 1, 11),
+      })),
+    });
+
+    const first = await call('GET', '/api/workouts/history', { token });
+    const second = await call('GET', '/api/workouts/history?offset=50', {
+      token,
+    });
+    const summary = await call('GET', '/api/workouts/summary', { token });
+
+    assert.equal(first.data.workouts.length, 50);
+    assert.equal(second.data.workouts.length, 10);
+    assert.equal(first.data.total, 60);
+    assert.equal(summary.data.total, 60);
+    assert.equal(summary.data.completed_at.length, 60);
+  });
+
+  test('an ignored request can be answered later by the person who ignored it', async () => {
+    const [sender, receiver] = [await register(), await register()];
+    const add = (from: typeof sender, to: typeof sender) =>
+      call('POST', '/api/friends/requests', {
+        token: from.token,
+        body: { targetUserId: to.user.id },
+      });
+    const relationship = async (from: typeof sender, to: typeof sender) =>
+      (
+        await call('GET', `/api/friends/search?q=${to.user.username}`, {
+          token: from.token,
+        })
+      ).data.users[0].relationship;
+    const respond = (who: typeof sender, id: string, action: string) =>
+      call('PATCH', `/api/friends/requests/${id}/respond`, {
+        token: who.token,
+        body: { action },
+      });
+
+    const { data } = await add(sender, receiver);
+    await respond(receiver, data.request.id, 'REJECT');
+
+    // The sender can't ask again and isn't told.
+    assert.equal((await add(sender, receiver)).status, 409);
+    assert.equal(await relationship(sender, receiver), 'SENT');
+    const sent = await call('GET', '/api/friends/requests/sent', {
+      token: sender.token,
+    });
+    assert.equal(sent.data.requests[0].status, 'PENDING');
+
+    // The receiver changes their mind.
+    assert.equal(await relationship(receiver, sender), 'NONE');
+    const again = await add(receiver, sender);
+    assert.equal(again.status, 201);
+    assert.equal(
+      (await respond(sender, again.data.request.id, 'ACCEPT')).status,
+      200
+    );
+    assert.equal(await relationship(sender, receiver), 'FRIENDS');
+  });
+
+  test('errors outside a route are JSON', async () => {
+    const { token } = await register();
+    assert.equal((await call('GET', '/nope')).status, 404);
+    assert.equal(
+      (await call('POST', '/api/auth/login', { body: '{broken' })).status,
+      400
+    );
+
+    const form = new FormData();
+    form.append('photo', new Blob(['x'], { type: 'text/plain' }), 'x.txt');
+    const upload = await fetch(`${baseUrl}/api/auth/profile-photo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+    assert.equal(upload.status, 400);
+    assert.match(((await upload.json()) as any).error, /Only JPG/);
+  });
+});

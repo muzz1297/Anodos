@@ -6,13 +6,12 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Alert,
   StatusBar,
 } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 
@@ -21,6 +20,11 @@ import EditProfileModal, {
 } from '../profile/EditProfileModal';
 
 import { apiRequest } from '../../lib/api';
+import {
+  clearSession,
+  confirmNothingIsLost,
+  logOut,
+} from '../../services/session';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Settings'>;
 
@@ -47,24 +51,7 @@ if (
   setWorkoutUnit(loadedProfile.unit_preference);
 }
      } catch (error) {
-  console.error('SETTINGS PROFILE ERROR:', error);
-
-  if (
-    error instanceof Error &&
-    (
-      error.message.includes('session is no longer active') ||
-      error.message.includes('Session expired') ||
-      error.message.includes('SESSION_REVOKED')
-    )
-  ) {
-    await SecureStore.deleteItemAsync('anodos_auth_token');
-    useWorkoutStore.getState().resetForAccount();
-
-    navigation.reset({
-      index: 0,
-      routes: [{ name: 'Welcome' }],
-    });
-  }
+  console.warn('SETTINGS PROFILE ERROR:', error);
 }
     };
 
@@ -89,13 +76,10 @@ if (
           style: 'destructive',
           onPress: async () => {
             try {
-              await SecureStore.deleteItemAsync('anodos_auth_token');
+              if (!(await confirmNothingIsLost())) return;
 
-// Clear local workout data from the logged-out account.
-useWorkoutStore.getState().resetForAccount();
-
-resetToWelcome();
-
+              await logOut();
+              resetToWelcome();
             } catch {
               Alert.alert('Error', 'Unable to log out. Please try again.');
             }
@@ -122,18 +106,11 @@ resetToWelcome();
             setLoggingOutAll(true);
 
             try {
+              if (!(await confirmNothingIsLost())) return;
+
               await apiRequest('/api/auth/logout-all', 'POST');
-
-              try {
-                await SecureStore.deleteItemAsync('anodos_auth_token');
-              } catch (storageError) {
-                console.error('TOKEN CLEANUP ERROR:', storageError);
-              }
-
-              
-              useWorkoutStore.getState().resetForAccount();
-
-resetToWelcome();
+              await clearSession();
+              resetToWelcome();
             } catch (error) {
               console.error('LOGOUT ALL ERROR:', error);
 

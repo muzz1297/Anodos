@@ -2,15 +2,16 @@ import { useWorkoutStore } from '../../store/workoutStore';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { apiRequest } from '../../lib/api';
+import { formatWeight } from '../../lib/units';
 
 type PersonalRecord = {
   id: string;
@@ -20,6 +21,7 @@ type PersonalRecord = {
   exercise: {
     name: string;
     muscle_group: string;
+    is_bodyweight: boolean;
   };
 };
 
@@ -33,14 +35,6 @@ export default function PersonalRecordsScreen() {
 const currentUnit = useWorkoutStore(
   (state) => state.unitPreference
 );
-const formatWeight = (weight: number) => {
-  const converted =
-    currentUnit === 'lb'
-      ? weight * 2.2046226218
-      : weight;
-
-  return converted.toFixed(1);
-};
   const [records, setRecords] = useState<PersonalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -170,10 +164,14 @@ const loadRecords = useCallback(async () => {
                 <View style={styles.performanceRow}>
   <View style={styles.weightContainer}>
     <Text style={styles.weightValue} numberOfLines={1}>
-      {formatWeight(Number(record.weight))}
+      {record.exercise?.is_bodyweight
+        ? 'BW'
+        : formatWeight(record.weight, currentUnit)}
     </Text>
     <Text style={styles.performanceLabel}>
-      {currentUnit.toUpperCase()}
+      {record.exercise?.is_bodyweight
+        ? 'BODYWEIGHT'
+        : currentUnit.toUpperCase()}
     </Text>
   </View>
 

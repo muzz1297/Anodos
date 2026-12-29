@@ -4,17 +4,20 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Alert,
   ActivityIndicator,
 } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { apiRequest } from '../../lib/api';
+import {
+  clearSession,
+  confirmNothingIsLost,
+} from '../../services/session';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ActiveSessions'>;
 
@@ -68,13 +71,17 @@ export default function ActiveSessionsScreen({ navigation }: Props) {
             try {
               setRevoking(session.session_id);
 
+              if (session.is_current && !(await confirmNothingIsLost())) {
+                return;
+              }
+
               await apiRequest(
                 `/api/auth/sessions/${encodeURIComponent(session.session_id)}`,
                 'DELETE'
               );
 
               if (session.is_current) {
-                await SecureStore.deleteItemAsync('anodos_auth_token');
+                await clearSession();
                 navigation.reset({
                   index: 0,
                   routes: [{ name: 'Welcome' }],

@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { useWorkoutStore } from '../../store/workoutStore';
-import { API_BASE_URL } from '../../lib/api';
+import { API_BASE_URL, AUTH_TOKEN_KEY } from '../../lib/api';
+import { formatWeight } from '../../lib/units';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as FileSystem from 'expo-file-system/legacy';
 import EditProfileModal, {
@@ -15,8 +16,6 @@ import {
   Image,
   TouchableOpacity,
   Alert,
-  TextInput,
-  ScrollView,
 } from 'react-native';
 
 import * as ImagePicker from 'expo-image-picker';
@@ -33,6 +32,7 @@ type PersonalRecord = {
   achieved_at: string;
   exercise?: {
     name?: string;
+    is_bodyweight?: boolean;
   };
 };
 
@@ -41,14 +41,6 @@ export default function ProfileScreen() {
     (state) => state.unitPreference
   );
 
-  const formatPRWeight = (weight: number) => {
-    const converted =
-      currentUnit === 'lb'
-        ? weight * 2.2046226218
-        : weight;
-
-    return converted.toFixed(1);
-  };
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [workoutCount, setWorkoutCount] = useState(0);
   const [records, setRecords] = useState<PersonalRecord[]>([]);
@@ -89,7 +81,7 @@ const chooseProfilePhoto = async () => {
 
     setUploadingPhoto(true);
 
-    const token = await SecureStore.getItemAsync('anodos_auth_token');
+    const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
 
     if (!token) {
       throw new Error('Please log in again to upload your photo.');
@@ -118,16 +110,13 @@ const chooseProfilePhoto = async () => {
       },
     );
 
-    console.log('UPLOAD STATUS:', uploadResult.status);
-    console.log('UPLOAD RESPONSE:', uploadResult.body);
-
     let data: any;
 
     try {
       data = JSON.parse(uploadResult.body);
     } catch {
       throw new Error(
-        `Server returned invalid JSON (${uploadResult.status}): ${uploadResult.body.slice(0, 200)}`,
+        `The server sent an unexpected response (${uploadResult.status}).`,
       );
     }
 
@@ -174,10 +163,10 @@ const chooseProfilePhoto = async () => {
         setLoading(true);
         setError('');
 
-        const [profileResponse, historyResponse, recordsResponse] =
+        const [profileResponse, summaryResponse, recordsResponse] =
           await Promise.all([
             apiRequest('/api/auth/me'),
-            apiRequest('/api/workouts/history'),
+            apiRequest('/api/workouts/summary'),
             apiRequest('/api/personal-records'),
           ]);
 
@@ -196,11 +185,7 @@ if (
     .setUnitPreference(userProfile.unit_preference);
 }
 
-        const workouts = Array.isArray(historyResponse?.workouts)
-          ? historyResponse.workouts
-          : [];
-
-        setWorkoutCount(workouts.length);
+        setWorkoutCount(summaryResponse?.total ?? 0);
 
         const personalRecords = Array.isArray(recordsResponse?.records)
           ? recordsResponse.records
@@ -403,7 +388,9 @@ if (
               </View>
 
               <Text style={styles.recordWeight}>
-  {formatPRWeight(Number(record.weight))} {currentUnit}
+  {record.exercise?.is_bodyweight
+    ? 'Bodyweight'
+    : `${formatWeight(record.weight, currentUnit)} ${currentUnit}`}
 </Text>
               <Text style={styles.recordReps}>× {record.reps}</Text>
             </View>

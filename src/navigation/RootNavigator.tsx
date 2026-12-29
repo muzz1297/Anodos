@@ -1,14 +1,19 @@
-import { AppState } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { apiRequest } from '../lib/api';
-import React, { useEffect } from 'react';
-import { DeviceEventEmitter } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { AppState, DeviceEventEmitter, View } from 'react-native';
 import {
   NavigationContainer,
   useNavigationContainerRef,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+import { AnodosLogo } from '../components/AnodosLogo';
+import {
+  apiRequest,
+  AUTH_TOKEN_KEY,
+  SESSION_EXPIRED_EVENT,
+} from '../lib/api';
+import { useWorkoutStore } from '../store/workoutStore';
 import WelcomeScreen from '../screens/onboarding/WelcomeScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
@@ -25,6 +30,20 @@ import TermsScreen from '../screens/auth/TermsScreen';
 import RivalProfileScreen from '../screens/compete/RivalProfileScreen';
 import PRBattlesScreen from '../screens/compete/PRBattlesScreen';
 
+export type Rival = {
+  connectionId: string;
+  friend: {
+    unique_id: string;
+    name: string | null;
+    username: string;
+    experience_level: string | null;
+  };
+  competeAccess: {
+    currentUser: boolean;
+    friend: boolean;
+  } | null;
+};
+
 export type RootStackParamList = {
   Welcome: undefined;
   Login: undefined;
@@ -40,31 +59,32 @@ export type RootStackParamList = {
   ActiveSessions: undefined;
   About: undefined;
   Terms: undefined;
-  PRBattles: undefined;
-  RivalProfile: {
-  rival: {
-    connectionId: string;
-    friend: {
-      unique_id: string;
-      name: string | null;
-      username: string;
-      experience_level: string | null;
-    };
-    competeAccess: {
-      currentUser: boolean;
-      friend: boolean;
-    } | null;
-  };
+  PRBattles: { rival: Rival } | undefined;
+  RivalProfile: { rival: Rival };
 };
 
-
-
-};
+const workoutStoreReady = () =>
+  new Promise<void>((resolve) => {
+    if (useWorkoutStore.persist.hasHydrated()) resolve();
+    else useWorkoutStore.persist.onFinishHydration(() => resolve());
+  });
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default function RootNavigator() {
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const [initialRoute, setInitialRoute] = useState<
+    'Welcome' | 'MainTabs' | null
+  >(null);
+
+  // Stay logged in between launches. An expired token is caught by the first
+  // request, which sends the user back to Welcome.
+  useEffect(() => {
+    Promise.all([SecureStore.getItemAsync(AUTH_TOKEN_KEY), workoutStoreReady()])
+      .then(([token]) => setInitialRoute(token ? 'MainTabs' : 'Welcome'))
+      .catch(() => setInitialRoute('Welcome'));
+  }, []);
+
   useEffect(() => {
   let checking = false;
 
@@ -74,7 +94,7 @@ export default function RootNavigator() {
     checking = true;
 
     try {
-      const token = await SecureStore.getItemAsync('anodos_auth_token');
+      const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
 
       if (!token) return;
 
@@ -88,7 +108,9 @@ export default function RootNavigator() {
     }
   };
 
-  const interval = setInterval(checkSession, 10000);
+  const interval = setInterval(() => {
+    if (AppState.currentState === 'active') checkSession();
+  }, 60000);
 
   const appStateSubscription = AppState.addEventListener(
     'change',
@@ -107,7 +129,7 @@ export default function RootNavigator() {
 
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener(
-      'ANODOS_SESSION_EXPIRED',
+      SESSION_EXPIRED_EVENT,
       () => {
         if (navigationRef.isReady()) {
           navigationRef.resetRoot({
@@ -121,10 +143,25 @@ export default function RootNavigator() {
     return () => subscription.remove();
   }, [navigationRef]);
 
+  if (!initialRoute) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: '#0B0E14',
+        }}
+      >
+        <AnodosLogo size={76} />
+      </View>
+    );
+  }
+
   return (
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
-        initialRouteName="Welcome"
+        initialRouteName={initialRoute}
         screenOptions={{
           headerShown: false,
           animation: 'fade',
@@ -148,8 +185,8 @@ export default function RootNavigator() {
         <Stack.Screen name="ActiveSessions" component={ActiveSessionsScreen} />
         <Stack.Screen name="About" component={AboutScreen} />
         <Stack.Screen name="Terms" component={TermsScreen} />
-        <Stack.Screen name="RivalProfile"component={RivalProfileScreen}/>
-        <Stack.Screen name="PRBattles"component={PRBattlesScreen}/>
+        <Stack.Screen name="RivalProfile" component={RivalProfileScreen} />
+        <Stack.Screen name="PRBattles" component={PRBattlesScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

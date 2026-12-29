@@ -3,7 +3,6 @@ import { ActivityIndicator } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { apiRequest } from '../../lib/api';
 import {
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -195,8 +194,20 @@ const respondToRequest = async (
       { action }
     );
 
+    const senderId = incomingRequests.find(
+      (request) => request.id === requestId
+    )?.user_a.id;
+
+    setError('');
     setIncomingRequests((current) =>
       current.filter((request) => request.id !== requestId)
+    );
+    setUsers((current) =>
+      current.map((user) =>
+        user.id === senderId
+          ? { ...user, relationship: action === 'ACCEPT' ? 'FRIENDS' : 'NONE' }
+          : user
+      )
     );
 
     if (action === 'ACCEPT') {
@@ -250,7 +261,7 @@ const sendFriendRequest = async (targetUserId: string) => {
  if (activePage === 'incoming') {
   return (
   <GestureDetector gesture={swipeBackGesture}>
-  <SafeAreaView
+  <View
     style={[styles.container, { backgroundColor: 'transparent' }]}
   >
      
@@ -290,6 +301,10 @@ const sendFriendRequest = async (targetUserId: string) => {
         <Text style={{ color: MUTED, fontSize: 13, marginBottom: 18 }}>
           {incomingRequests.length} pending requests
         </Text>
+
+        {error !== '' && (
+          <Text style={{ color: '#FF6B6B', marginBottom: 15 }}>{error}</Text>
+        )}
 
         {requestsLoading ? (
           <ActivityIndicator color={ORANGE} size="large" />
@@ -369,7 +384,7 @@ const sendFriendRequest = async (targetUserId: string) => {
           ))
         )}
      </ScrollView>
-</SafeAreaView>
+</View>
 </GestureDetector>
 );
 
@@ -377,7 +392,7 @@ const sendFriendRequest = async (targetUserId: string) => {
      if (activePage === 'outgoing') {
   return (
     <GestureDetector gesture={swipeBackGesture}>
-      <SafeAreaView
+      <View
         style={[styles.container, { backgroundColor: 'transparent' }]}
       >
      
@@ -467,7 +482,7 @@ const sendFriendRequest = async (targetUserId: string) => {
           ))
         )}
      </ScrollView>
-</SafeAreaView>
+</View>
 </GestureDetector>
 );
 
@@ -475,7 +490,7 @@ const sendFriendRequest = async (targetUserId: string) => {
 if (activePage === 'circle') {
   return (
    <GestureDetector gesture={swipeBackGesture}>
-  <SafeAreaView
+  <View
     style={[styles.container, { backgroundColor: 'transparent' }]}
   >
   
@@ -584,13 +599,13 @@ if (activePage === 'circle') {
           ))
         )}
      </ScrollView>
-</SafeAreaView>
+</View>
 </GestureDetector>
 );
 
 }
  return (
-  <SafeAreaView
+  <View
     style={[styles.container, { backgroundColor: 'transparent' }]}
   >
     <ScrollView
@@ -871,12 +886,7 @@ if (activePage === 'circle') {
   Sent requests
 </Text>
 
-    <Text style={{
-      color: ORANGE,
-      fontSize: 12,
-      fontWeight: '800',
-    }}>
-      <TouchableOpacity
+    <TouchableOpacity
   onPress={() => setActivePage('outgoing')}
 >
   <Text style={{
@@ -887,7 +897,6 @@ if (activePage === 'circle') {
     {outgoingRequests.length} pending ›
   </Text>
 </TouchableOpacity>
-    </Text>
   </View>
 
 
@@ -1108,7 +1117,7 @@ marginRight: 11,
 
 
 </ScrollView>
-      </SafeAreaView>
+      </View>
    
   );
 }
