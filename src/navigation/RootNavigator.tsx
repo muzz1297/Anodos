@@ -30,6 +30,8 @@ import AboutScreen from '../screens/settings/AboutScreen';
 import TermsScreen from '../screens/auth/TermsScreen';
 import RivalProfileScreen from '../screens/compete/RivalProfileScreen';
 import PRBattlesScreen from '../screens/compete/PRBattlesScreen';
+import ConsistencyBattleScreen from '../screens/compete/ConsistencyBattleScreen';
+import LeaderboardScreen from '../screens/compete/LeaderboardScreen';
 
 export type Rival = {
   connectionId: string;
@@ -58,6 +60,8 @@ export type RootStackParamList = {
   About: undefined;
   Terms: undefined;
   PRBattles: { rival: Rival } | undefined;
+  ConsistencyBattle: { rival: Rival } | undefined;
+  Leaderboard: undefined;
   RivalProfile: { rival: Rival };
 };
 
@@ -185,6 +189,11 @@ export default function RootNavigator() {
         <Stack.Screen name="Terms" component={TermsScreen} />
         <Stack.Screen name="RivalProfile" component={RivalProfileScreen} />
         <Stack.Screen name="PRBattles" component={PRBattlesScreen} />
+        <Stack.Screen
+          name="ConsistencyBattle"
+          component={ConsistencyBattleScreen}
+        />
+        <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

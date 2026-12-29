@@ -192,7 +192,12 @@ export default function RivalProfileScreen() {
 </Text>
          </TouchableOpacity>
 
-          <View style={styles.battleCard}>
+          <TouchableOpacity
+            style={styles.battleCard}
+            activeOpacity={0.8}
+            disabled={!isCompeteActive}
+            onPress={() => navigation.navigate('ConsistencyBattle', { rival })}
+          >
             <View style={styles.battleIcon}>
               <Text style={styles.battleEmoji}>🔥</Text>
             </View>
@@ -204,8 +209,15 @@ export default function RivalProfileScreen() {
               </Text>
             </View>
 
-            <Text style={styles.battleLock}>SOON</Text>
-          </View>
+            <Text
+              style={[
+                styles.battleLock,
+                isCompeteActive && { color: '#45C486' },
+              ]}
+            >
+              {state}
+            </Text>
+          </TouchableOpacity>
 
           <View style={styles.battleCard}>
             <View style={styles.battleIcon}>
