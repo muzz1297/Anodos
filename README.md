@@ -72,11 +72,14 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - A 30-day Compete trial per account
 - PR battles and consistency battles between two friends who both have Compete,
   and a leaderboard of everyone in your circle who has it
+- Challenges between two friends: most training days, weight lifted or reps in 7,
+  14 or 30 days. They start the day after they are accepted, and workouts uploaded
+  up to one day after the end still count
 
 ## Not built yet
 
 - RevenueCat billing. When a trial ends, Compete locks again. For development,
   `COMPETE_TEST_MODE=true` on the backend unlocks it for everyone
-- Challenges and the activity feed
+- The activity feed
 - Push notifications (tokens can be stored, nothing is sent)
 - Camera rep counting
