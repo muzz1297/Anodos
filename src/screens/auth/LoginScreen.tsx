@@ -20,8 +20,8 @@ import { startSession } from '../../services/session';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Login'>;
 
-export default function LoginScreen({ navigation }: Props) {
-  const [email, setEmail] = useState('');
+export default function LoginScreen({ navigation, route }: Props) {
+  const [email, setEmail] = useState(route.params?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -96,6 +96,10 @@ export default function LoginScreen({ navigation }: Props) {
             </Text>
           </View>
 
+          {route.params?.notice ? (
+            <Text style={styles.notice}>{route.params.notice}</Text>
+          ) : null}
+
           <View style={styles.form}>
             <Text style={styles.label}>EMAIL ADDRESS</Text>
             <TextInput
@@ -135,6 +139,15 @@ export default function LoginScreen({ navigation }: Props) {
               </TouchableOpacity>
             </View>
 
+            <TouchableOpacity
+              style={styles.forgotButton}
+              onPress={() =>
+                navigation.navigate('ForgotPassword', { email: email.trim() })
+              }
+            >
+              <Text style={styles.forgotText}>FORGOT PASSWORD?</Text>
+            </TouchableOpacity>
+
             {error ? (
               <Text style={styles.errorText}>{error}</Text>
             ) : null}
@@ -172,6 +185,22 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  notice: {
+    color: '#45D483',
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: 25,
+  },
+  forgotButton: {
+    alignSelf: 'flex-end',
+    paddingVertical: 12,
+  },
+  forgotText: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
   flex: {
     flex: 1,
   },

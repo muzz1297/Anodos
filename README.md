@@ -25,6 +25,10 @@ they are only useful for looking at data.
 
 Profile photos need a public Supabase storage bucket named `profile-photos`.
 
+Password reset emails need a [Resend](https://resend.com) API key and a verified
+sending domain. During development, `EMAIL_TO_CONSOLE=true` prints the codes in
+the server log instead.
+
 ### 2. Mobile app
 
 ```
@@ -58,7 +62,8 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 
 ## What works
 
-- Accounts, device sessions, password change, profile and photo
+- Accounts, device sessions, password change and reset, profile and
+  photo
 - Workout logging that survives restarts and being offline
 - History, personal records, weekly goal and streak
 - Friend search and requests
@@ -71,6 +76,5 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - RevenueCat billing. When a trial ends, Compete locks again. For development,
   `COMPETE_TEST_MODE=true` on the backend unlocks it for everyone
 - Challenges and the activity feed
-- Password reset
 - Push notifications (tokens can be stored, nothing is sent)
 - Camera rep counting
