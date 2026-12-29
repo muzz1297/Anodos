@@ -41,7 +41,22 @@ Expo, so the phone only has to be on the same network. For any other backend,
 and for every release build, set `EXPO_PUBLIC_API_URL` (see `.env.example`).
 Release builds need an `https` address.
 
-### 3. Push notifications (Android)
+### 3. Builds for a phone
+
+Expo's build servers don't see your `.env`, because git ignores it. Store the
+backend address with Expo once, then build an APK:
+
+```
+npx eas-cli env:set --name EXPO_PUBLIC_API_URL --value https://your-backend.example --environment preview --visibility plaintext
+npx eas-cli build --platform android --profile preview
+```
+
+Play Store builds use the `production` profile and need the same variable with
+`--environment production`.
+
+After installing it, go through the [phone checklist](docs/phone-checklist.md).
+
+### 4. Push notifications (Android)
 
 Notifications travel from the backend through Expo and Firebase to the phone.
 They don't work in Expo Go or a simulator, only in a build on a real phone.
@@ -81,7 +96,7 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 ## What works
 
 - Accounts, device sessions, password change and reset, profile and
-  photo
+  photo. A phone stays logged in until it goes 30 days without opening the app
 - Workout logging that survives restarts and being offline
 - History and personal records
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
