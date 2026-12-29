@@ -38,7 +38,7 @@ async function main() {
     create: {
       user_a_id: userA.id,
       user_b_id: userB.id,
-      status: 'CONNECTED'
+      status: 'ACCEPTED'
     }
   });
 
