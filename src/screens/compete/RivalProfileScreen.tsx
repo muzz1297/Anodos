@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
+import { rivalryState } from '../../lib/compete';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 
 const C = {
@@ -31,9 +32,8 @@ export default function RivalProfileScreen() {
 
   const { rival } = route.params;
   const friend = rival.friend;
-  const isCompeteActive =
-  rival.competeAccess?.currentUser === true &&
-  rival.competeAccess?.friend === true;
+  const state = rivalryState(rival.competeAccess);
+  const isCompeteActive = state === 'ACTIVE';
 
   const displayName = friend.name || friend.username;
   const initial = displayName.charAt(0).toUpperCase();
@@ -140,8 +140,9 @@ export default function RivalProfileScreen() {
     </Text>
 
     <Text style={styles.lockedDescription}>
-      Unlock your head-to-head performance, rivalry
-      scores and competitive statistics with ANODOS COMPETE.
+      {state === 'RIVAL LOCKED'
+        ? `You're ready. ${displayName} needs ANODOS COMPETE too, and can start a free month from their Compete tab.`
+        : 'Start your free month from the Compete tab to battle your friends.'}
     </Text>
 
     <View style={styles.lockedDivider} />
@@ -187,7 +188,7 @@ export default function RivalProfileScreen() {
     isCompeteActive && { color: '#45C486' },
   ]}
 >
-  {isCompeteActive ? 'ACTIVE' : 'LOCKED'}
+  {state}
 </Text>
          </TouchableOpacity>
 

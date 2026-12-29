@@ -1,6 +1,7 @@
 
 import 'dotenv/config';
 import multer from 'multer';
+import { COMPETE_SELECT, competeStatus } from './lib/compete';
 import { supabaseAdmin } from './lib/supabase';
 import {
   bestLifts,
@@ -552,14 +553,22 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
 
     const user = await prisma.user.findUnique({
       where: { id: authReq.authUserId },
-      select: PUBLIC_USER_SELECT,
+      select: { ...PUBLIC_USER_SELECT, ...COMPETE_SELECT },
     });
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    return res.json({ user });
+    const {
+      compete_trial_started_at,
+      compete_trial_consumed,
+      ...publicUser
+    } = user;
+
+    return res.json({
+      user: { ...publicUser, compete: competeStatus(user) },
+    });
   } catch (error) {
     console.error('Profile error:', error);
 
@@ -913,6 +922,48 @@ app.patch('/api/auth/change-password', authenticateToken, passwordChangeLimiter,
 });
 
 
+// START THE FREE COMPETE TRIAL
+app.post('/api/compete/trial', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+
+    // The conditions are part of the update, so two taps can't start it twice.
+    const { count } = await prisma.user.updateMany({
+      where: {
+        id: userId,
+        compete_trial_started_at: null,
+        compete_trial_consumed: false,
+        compete_subscription_status: { not: 'active' },
+      },
+      data: {
+        compete_trial_started_at: new Date(),
+        compete_trial_consumed: true,
+      },
+    });
+
+    const user = await prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: COMPETE_SELECT,
+    });
+    const compete = competeStatus(user);
+
+    if (count === 0) {
+      return res.status(409).json({
+        error: compete.active
+          ? 'You already have ANODOS COMPETE.'
+          : 'You have already used your free trial.',
+        code: 'TRIAL_UNAVAILABLE',
+      });
+    }
+
+    return res.status(201).json({ compete });
+  } catch (error) {
+    console.error('Start trial error:', error);
+
+    return res.status(500).json({ error: 'Unable to start your free trial' });
+  }
+});
+
 // GET USER RIVALRIES (AUTHENTICATED)
 app.get(
   '/api/rivalry/:userId',
@@ -1001,6 +1052,7 @@ app.get(
   select: {
     id: true,
     unit_preference: true,
+    ...COMPETE_SELECT,
   },
 });
 
@@ -1020,6 +1072,7 @@ app.get(
   where: { id: currentUserId },
   select: {
     unit_preference: true,
+    ...COMPETE_SELECT,
   },
 });
       // Verify that both users are connected.
@@ -1037,9 +1090,6 @@ app.get(
             },
           ],
         },
-        include: {
-          rivalry: true,
-        },
       });
 
       if (!connection) {
@@ -1049,29 +1099,16 @@ app.get(
       }
 
       // Both users must have access.
-      const isUserA = connection.user_a_id === currentUserId;
-
       const currentUserAccess =
         COMPETE_TEST_MODE ||
-        Boolean(
-          connection.rivalry &&
-          (isUserA
-            ? connection.rivalry.user_a_has_compete_access
-            : connection.rivalry.user_b_has_compete_access)
-        );
-
-      const rivalAccess =
-        COMPETE_TEST_MODE ||
-        Boolean(
-          connection.rivalry &&
-          (isUserA
-            ? connection.rivalry.user_b_has_compete_access
-            : connection.rivalry.user_a_has_compete_access)
-        );
+        (currentUser !== null && competeStatus(currentUser).active);
+      const rivalAccess = COMPETE_TEST_MODE || competeStatus(rival).active;
 
       if (!currentUserAccess || !rivalAccess) {
         return res.status(403).json({
-          error: 'Both users need ANODOS COMPETE access',
+          error: currentUserAccess
+            ? 'Your rival needs ANODOS COMPETE too'
+            : 'You need ANODOS COMPETE to battle',
           code: 'COMPETE_ACCESS_REQUIRED',
         });
       }
@@ -2093,6 +2130,7 @@ app.get('/api/friends', authenticateToken, async (req, res) => {
             username: true,
             name: true,
             experience_level: true,
+            ...COMPETE_SELECT,
           },
         },
         user_b: {
@@ -2102,43 +2140,34 @@ app.get('/api/friends', authenticateToken, async (req, res) => {
             username: true,
             name: true,
             experience_level: true,
+            ...COMPETE_SELECT,
           },
         },
-        rivalry: true,
       },
     });
 
- const friends = connections.map((connection) => {
-  const isUserA = connection.user_a_id === userId;
+    const friends = connections.map((connection) => {
+      const isUserA = connection.user_a_id === userId;
+      const [me, friend] = isUserA
+        ? [connection.user_a, connection.user_b]
+        : [connection.user_b, connection.user_a];
 
-  return {
-    connectionId: connection.id,
-
-    friend: isUserA
-      ? connection.user_b
-      : connection.user_a,
-
-   competeAccess: {
-  currentUser:
-    COMPETE_TEST_MODE ||
-    Boolean(
-      connection.rivalry &&
-      (isUserA
-        ? connection.rivalry.user_a_has_compete_access
-        : connection.rivalry.user_b_has_compete_access)
-    ),
-
-  friend:
-    COMPETE_TEST_MODE ||
-    Boolean(
-      connection.rivalry &&
-      (isUserA
-        ? connection.rivalry.user_b_has_compete_access
-        : connection.rivalry.user_a_has_compete_access)
-          ),
-    },
-  };
-});
+      return {
+        connectionId: connection.id,
+        // Trial and subscription details stay private between friends.
+        friend: {
+          id: friend.id,
+          unique_id: friend.unique_id,
+          username: friend.username,
+          name: friend.name,
+          experience_level: friend.experience_level,
+        },
+        competeAccess: {
+          currentUser: COMPETE_TEST_MODE || competeStatus(me).active,
+          friend: COMPETE_TEST_MODE || competeStatus(friend).active,
+        },
+      };
+    });
 
     return res.json({
       count: friends.length,

@@ -293,6 +293,67 @@ describe('API', { skip: !databaseUrl && 'TEST_DATABASE_URL is not set' }, () => 
     assert.equal(await relationship(sender, receiver), 'FRIENDS');
   });
 
+  test('both rivals need Compete, and the trial can be used once', async () => {
+    const [me, rival] = [await register(), await register()];
+    const { data } = await call('POST', '/api/friends/requests', {
+      token: me.token,
+      body: { targetUserId: rival.user.id },
+    });
+    await call('PATCH', `/api/friends/requests/${data.request.id}/respond`, {
+      token: rival.token,
+      body: { action: 'ACCEPT' },
+    });
+
+    const startTrial = (who: typeof me) =>
+      call('POST', '/api/compete/trial', { token: who.token });
+    const status = async (who: typeof me) =>
+      (await call('GET', '/api/auth/me', { token: who.token })).data.user
+        .compete;
+    const battle = async () =>
+      (
+        await call('GET', `/api/rivalry/${rival.user.unique_id}/pr-battles`, {
+          token: me.token,
+        })
+      ).status;
+    const friend = async () =>
+      (await call('GET', '/api/friends', { token: me.token })).data.friends[0];
+
+    assert.equal((await status(me)).trial_available, true);
+    assert.equal(await battle(), 403);
+
+    // Two quick taps start one trial.
+    const taps = await Promise.all([startTrial(me), startTrial(me)]);
+    assert.deepEqual(taps.map((tap) => tap.status).sort(), [201, 409]);
+    assert.equal((await status(me)).source, 'trial');
+    assert.equal(await battle(), 403);
+    assert.deepEqual((await friend()).competeAccess, {
+      currentUser: true,
+      friend: false,
+    });
+
+    await startTrial(rival);
+    assert.equal(await battle(), 200);
+    assert.ok(
+      !Object.keys((await friend()).friend).some((key) =>
+        key.startsWith('compete')
+      )
+    );
+
+    // 31 days later it is over and can't be started again.
+    await prisma.user.update({
+      where: { id: me.user.id },
+      data: {
+        compete_trial_started_at: new Date(
+          Date.now() - 31 * 24 * 60 * 60 * 1000
+        ),
+      },
+    });
+    assert.equal((await status(me)).active, false);
+    assert.equal((await status(me)).trial_available, false);
+    assert.equal((await startTrial(me)).status, 409);
+    assert.equal(await battle(), 403);
+  });
+
   test('errors outside a route are JSON', async () => {
     const { token } = await register();
     assert.equal((await call('GET', '/nope')).status, 404);
