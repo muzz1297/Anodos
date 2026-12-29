@@ -124,7 +124,7 @@ describeApi('Push notifications', () => {
     const phones = {
       active: target.token,
       loggedOut: (await login(target.email)).data.token,
-      expired: (await login(target.email)).data.token,
+      unused: (await login(target.email)).data.token,
       gone: (await login(target.email)).data.token,
       handedOn: (await login(target.email)).data.token,
     };
@@ -134,11 +134,11 @@ describeApi('Push notifications', () => {
 
     await call('POST', '/api/auth/logout', { token: phones.loggedOut });
     const { session_id } = await prisma.pushToken.findUniqueOrThrow({
-      where: { expo_push_token: phone('expired') },
+      where: { expo_push_token: phone('unused') },
     });
     await prisma.deviceSession.update({
       where: { session_id: session_id! },
-      data: { created_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
+      data: { last_active: new Date(Date.now() - 31 * 24 * 60 * 60 * 1000) },
     });
     // Someone else logs in on that phone.
     await addPhone((await register()).token, 'handedOn');

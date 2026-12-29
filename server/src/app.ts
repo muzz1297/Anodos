@@ -60,11 +60,14 @@ const JWT_SECRET: jwt.Secret = process.env.JWT_SECRET || (() => {
   throw new Error('JWT_SECRET is missing from server/.env');
 })();
 
-const SESSION_DAYS = 7;
+// Using the app keeps a phone logged in. One that hasn't been used for this long
+// has to log in again. Tokens carry no end date of their own: every request
+// checks the session they belong to.
+const SESSION_IDLE_DAYS = 30;
 
-// Tokens stop working after SESSION_DAYS, so older sessions are not active.
+/** Sessions last used before this are over. */
 const oldestLiveSession = () =>
-  new Date(Date.now() - SESSION_DAYS * 24 * 60 * 60 * 1000);
+  new Date(Date.now() - SESSION_IDLE_DAYS * 24 * 60 * 60 * 1000);
 
 // Number of reverse proxies in front of the server. Needed when hosted, or
 // every user appears to share the proxy's IP address in the rate limits.
@@ -282,7 +285,8 @@ async function authenticateToken(
     if (
       !session ||
       session.user_id !== user.id ||
-      session.revoked_at !== null
+      session.revoked_at !== null ||
+      session.last_active <= oldestLiveSession()
     ) {
       return res.status(401).json({
         error: 'This device session is no longer active.',
@@ -462,8 +466,7 @@ app.post('/api/auth/register', registerLimiter, async (req, res) => {
         sessionVersion: session_version,
         sessionId,
       },
-      JWT_SECRET,
-      { expiresIn: `${SESSION_DAYS}d` }
+      JWT_SECRET
     );
 
     return res.status(201).json({
@@ -558,8 +561,7 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
         sessionVersion: user.session_version,
         sessionId: session.session_id,
       },
-      JWT_SECRET,
-      { expiresIn: `${SESSION_DAYS}d` }
+      JWT_SECRET
     );
 
     const { password_hash, session_version, ...safeUser } = user;
@@ -3051,7 +3053,7 @@ app.get('/api/auth/sessions', authenticateToken, async (req, res) => {
       where: {
         user_id: userId,
         revoked_at: null,
-        created_at: { gt: oldestLiveSession() },
+        last_active: { gt: oldestLiveSession() },
       },
       orderBy: {
         last_active: 'desc',

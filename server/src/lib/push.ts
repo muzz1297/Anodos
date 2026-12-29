@@ -64,7 +64,7 @@ export async function sendPush(
       where: {
         user_id: userId,
         // Logging out must stop notifications, however the session ended.
-        session: { revoked_at: null, created_at: { gt: activeSince } },
+        session: { revoked_at: null, last_active: { gt: activeSince } },
       },
       // Expo takes at most 100 messages at a time.
       take: 100,

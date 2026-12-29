@@ -189,17 +189,45 @@ describeApi('API', () => {
     assert.equal(status, 503);
   });
 
-  test('expired sessions are not listed as active', async () => {
+  test('using the app keeps a phone logged in, a month without it does not', async () => {
+    const daysAgo = (days: number) =>
+      new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const { email, token, user } = await register();
-    await login(email);
-    await prisma.deviceSession.updateMany({
-      where: { user_id: user.id },
-      data: { created_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000) },
-    });
-    await login(email);
+    const lastUsed = (days: number) =>
+      prisma.deviceSession.updateMany({
+        where: { user_id: user.id },
+        data: { created_at: daysAgo(365), last_active: daysAgo(days) },
+      });
 
-    const { data } = await call('GET', '/api/auth/sessions', { token });
+    // Logged in a year ago. Opening the app starts the month again.
+    await lastUsed(29);
+    assert.equal((await call('GET', '/api/auth/me', { token })).status, 200);
+    const session = await prisma.deviceSession.findFirstOrThrow({
+      where: { user_id: user.id },
+    });
+    assert.ok(session.last_active > daysAgo(1));
+
+    await lastUsed(31);
+    // Trying twice: the refused request must not count as using the app.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { status, data } = await call('GET', '/api/auth/me', { token });
+      assert.equal(status, 401);
+      assert.equal(data.code, 'DEVICE_SESSION_REVOKED');
+    }
+
+    const { token: newToken } = (await login(email)).data;
+    const { data } = await call('GET', '/api/auth/sessions', { token: newToken });
     assert.equal(data.sessions.length, 1);
+  });
+
+  test('a login has no end date of its own', async () => {
+    const { email, token } = await register();
+    for (const issued of [token, (await login(email)).data.token]) {
+      const payload = JSON.parse(
+        Buffer.from(issued.split('.')[1], 'base64url').toString()
+      );
+      assert.equal(payload.exp, undefined);
+    }
   });
 
   test('syncing saves the workout once and keeps the best record', async () => {
