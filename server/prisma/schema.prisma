@@ -27,7 +27,7 @@ model User {
   password_reset_token_hash   String?
   password_reset_expires_at   DateTime?
   terms_version               String?
-  terms_accepted_at             DateTime?
+  terms_accepted_at           DateTime?
   device_sessions             DeviceSession[]
   push_tokens                 PushToken[]
   connections_a               Connection[]     @relation("A")
@@ -37,6 +37,33 @@ model User {
   // Only used until the user has chosen their rest days.
   weekly_workout_days         Int              @default(4)
   rest_day_plans              RestDayPlan[]
+  challenges_created          Challenge[]      @relation("ChallengeCreator")
+  challenges_received         Challenge[]      @relation("ChallengeOpponent")
+}
+
+// A contest between two friends. The scores are always counted from their
+// workouts, never stored.
+model Challenge {
+  id          String    @id @default(uuid())
+  creator_id  String
+  opponent_id String
+  // TRAINING_DAYS, VOLUME or REPS
+  metric      String
+  days        Int
+  // PENDING, ACCEPTED, DECLINED or LEFT
+  status      String    @default("PENDING")
+  // Set when it is accepted. Both players' days follow the same time zone.
+  time_zone   String    @default("UTC")
+  first_day   DateTime? @db.Date
+  last_day    DateTime? @db.Date
+  left_by_id  String?
+  created_at  DateTime  @default(now())
+
+  creator  User @relation("ChallengeCreator", fields: [creator_id], references: [id], onDelete: Cascade)
+  opponent User @relation("ChallengeOpponent", fields: [opponent_id], references: [id], onDelete: Cascade)
+
+  @@index([creator_id])
+  @@index([opponent_id])
 }
 
 // Which weekdays a user rests, from a date onwards. Old plans are kept, so a
@@ -85,7 +112,7 @@ model Exercise {
   created_at      DateTime @default(now())
 
   workout_exercises WorkoutExercise[]
-  personal_records PersonalRecord[]
+  personal_records  PersonalRecord[]
 }
 
 model WorkoutSession {
@@ -137,13 +164,12 @@ model WorkoutSet {
   @@unique([workout_exercise_id, set_number])
 }
 
-
 model PersonalRecord {
-  id          String   @id @default(uuid())
+  id          String @id @default(uuid())
   user_id     String
   exercise_id String
 
-exercise Exercise @relation(fields: [exercise_id], references: [exercise_id], onDelete: Cascade)
+  exercise    Exercise @relation(fields: [exercise_id], references: [exercise_id], onDelete: Cascade)
   weight      Float
   reps        Int
   achieved_at DateTime @default(now())
@@ -154,14 +180,15 @@ exercise Exercise @relation(fields: [exercise_id], references: [exercise_id], on
   @@unique([user_id, exercise_id])
   @@index([user_id])
 }
+
 model DeviceSession {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   user_id     String
-  session_id  String   @unique
+  session_id  String    @unique
   device_name String
   device_type String
-  created_at  DateTime @default(now())
-  last_active DateTime @default(now())
+  created_at  DateTime  @default(now())
+  last_active DateTime  @default(now())
   revoked_at  DateTime?
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)

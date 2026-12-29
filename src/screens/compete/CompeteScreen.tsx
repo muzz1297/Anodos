@@ -16,8 +16,10 @@ import {
   View,
 } from 'react-native';
 import { apiRequest } from '../../lib/api';
+import type { Challenge } from '../../lib/challenges';
 import {
   daysLeft,
+  plural,
   rivalryState,
   type CompeteStatus,
 } from '../../lib/compete';
@@ -33,9 +35,6 @@ border: '#262C3A',
   orangeSoft: 'rgba(255,113,59,0.12)',
 };
 
-const comingSoon = (feature: string) =>
-  Alert.alert(feature, 'This feature is coming soon to ANODOS.');
-
 export default function CompeteScreen() {
   const navigation =
   useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -44,6 +43,7 @@ export default function CompeteScreen() {
 const [loadingRivals, setLoadingRivals] = useState(true);
 const [rivalsError, setRivalsError] = useState('');
 
+const [challenges, setChallenges] = useState<Challenge[] | null>(null);
 const [compete, setCompete] = useState<CompeteStatus | null>(null);
 const [startingTrial, setStartingTrial] = useState(false);
 
@@ -51,13 +51,15 @@ const loadRivals = useCallback(async () => {
   try {
     setRivalsError('');
 
-    const [profile, response] = await Promise.all([
+    const [profile, response, challengeResponse] = await Promise.all([
       apiRequest('/api/auth/me'),
       apiRequest('/api/friends'),
+      apiRequest('/api/challenges'),
     ]);
 
     setCompete(profile.user.compete);
     setRivals(response.friends);
+    setChallenges(challengeResponse.challenges);
   } catch (error) {
     console.warn('Failed to load rivals:', error);
     setRivalsError('Unable to load your gym circle.');
@@ -98,6 +100,15 @@ const statusLabel = !compete
     : compete.active
       ? 'ACTIVE'
       : 'LOCKED';
+
+const invites =
+  challenges?.filter(
+    ({ phase, created_by_me }) => phase === 'PENDING' && !created_by_me
+  ).length ?? 0;
+const running = challenges?.filter(({ phase }) => phase === 'ACTIVE');
+const leading = running?.filter(
+  ({ scores }) => scores && scores.mine > scores.rival
+);
 
 return (
   <View style={styles.container}>
@@ -148,8 +159,8 @@ return (
           <View style={styles.statsRow}>
         {[
   { value: String(rivals.length), label: 'RIVALS' },
-  { value: '—', label: 'BATTLES' },
-  { value: '—', label: 'LEADS' },
+  { value: String(running?.length ?? '—'), label: 'CHALLENGES' },
+  { value: String(leading?.length ?? '—'), label: 'LEADING' },
 ].map((item) => (
   <View key={item.label} style={styles.statCard}>
     <Text style={styles.statValue}>{item.value}</Text>
@@ -299,16 +310,20 @@ return (
             <TouchableOpacity
               style={styles.battleCard}
               activeOpacity={0.8}
-              onPress={() => comingSoon('Challenges')}
+              onPress={() => navigation.navigate('Challenges')}
             >
               <View style={styles.battleIcon}>
                 <Text style={styles.battleEmoji}>🎯</Text>
               </View>
               <Text style={styles.battleTitle}>CHALLENGES</Text>
               <Text style={styles.battleDescription}>
-                Set a target. Beat it.
+                Pick a contest. Win it.
               </Text>
-              <Text style={styles.battleArrow}>COMING SOON</Text>
+              <Text style={styles.battleArrow}>
+                {invites > 0
+                  ? `${plural(invites, 'INVITE').toUpperCase()} →`
+                  : 'EXPLORE →'}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity

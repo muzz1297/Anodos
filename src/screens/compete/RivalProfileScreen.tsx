@@ -219,20 +219,32 @@ export default function RivalProfileScreen() {
             </Text>
           </TouchableOpacity>
 
-          <View style={styles.battleCard}>
+          <TouchableOpacity
+            style={styles.battleCard}
+            activeOpacity={0.8}
+            disabled={!isCompeteActive}
+            onPress={() => navigation.navigate('NewChallenge', { rival })}
+          >
             <View style={styles.battleIcon}>
               <Text style={styles.battleEmoji}>🎯</Text>
             </View>
 
             <View style={styles.battleInfo}>
-              <Text style={styles.battleTitle}>CHALLENGES</Text>
+              <Text style={styles.battleTitle}>CHALLENGE</Text>
               <Text style={styles.battleDescription}>
-                Create challenges and compete against each other.
+                Who trains or lifts more in 7, 14 or 30 days?
               </Text>
             </View>
 
-            <Text style={styles.battleLock}>SOON</Text>
-          </View>
+            <Text
+              style={[
+                styles.battleLock,
+                isCompeteActive && { color: '#45C486' },
+              ]}
+            >
+              {state}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* PREMIUM CTA */}

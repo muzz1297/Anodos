@@ -309,8 +309,10 @@ export function ComparisonCard({
         <Text
           style={[
             styles.resultText,
-            result === 'YOU LEAD' && { color: C.green },
-            result === 'RIVAL LEADS' && { color: C.orange },
+            ['YOU LEAD', 'YOU WON'].includes(result) && { color: C.green },
+            ['RIVAL LEADS', 'RIVAL WON'].includes(result) && {
+              color: C.orange,
+            },
           ]}
         >
           {result}

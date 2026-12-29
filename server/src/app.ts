@@ -1,6 +1,17 @@
 
 import 'dotenv/config';
 import multer from 'multer';
+import {
+  addDays,
+  CHALLENGE_INCLUDE,
+  CHALLENGE_LENGTHS,
+  CHALLENGE_METRICS,
+  challengeDates,
+  challengeDaysLeft,
+  challengePhase,
+  challengeScore,
+  isOpen,
+} from './lib/challenges';
 import { COMPETE_SELECT, competeStatus } from './lib/compete';
 import { consistency, dayNumberIn, parseTimeZone } from './lib/consistency';
 import {
@@ -1213,6 +1224,7 @@ app.get(
 
 const RIVAL_SELECT = {
   id: true,
+  unique_id: true,
   unit_preference: true,
   ...REST_DAY_SELECT,
   ...COMPETE_SELECT,
@@ -1222,12 +1234,16 @@ const hasCompete = (user: Parameters<typeof competeStatus>[0]) =>
   COMPETE_TEST_MODE || competeStatus(user).active;
 
 /** Loads both sides of a battle, or answers why there can't be one. */
-async function loadBattle(req: Request, res: Response) {
+async function loadBattle(
+  req: Request,
+  res: Response,
+  rivalId = String(req.params.userId)
+) {
   const currentUserId = (req as AuthenticatedRequest).authUserId!;
 
   // Rivals are found by their public ANODOS ID.
   const rival = await prisma.user.findUnique({
-    where: { unique_id: String(req.params.userId) },
+    where: { unique_id: rivalId },
     select: RIVAL_SELECT,
   });
 
@@ -1273,7 +1289,7 @@ async function loadBattle(req: Request, res: Response) {
     return null;
   }
 
-  return { currentUser, rival };
+  return { currentUser, rival, connection };
 }
 
 /** Training consistency of several users, keyed by user id. */
@@ -1339,7 +1355,6 @@ app.get('/api/leaderboard', authenticateToken, async (req, res) => {
     const userId = (req as AuthenticatedRequest).authUserId!;
     const select = {
       ...RIVAL_SELECT,
-      unique_id: true,
       username: true,
       name: true,
     } satisfies Prisma.UserSelect;
@@ -1460,6 +1475,280 @@ app.get(
     }
   }
 );
+
+// CHALLENGES
+type ChallengeWithPlayers = Prisma.ChallengeGetPayload<{
+  include: typeof CHALLENGE_INCLUDE;
+}>;
+
+/** A challenge as one of its two players sees it. */
+async function describeChallenge(
+  challenge: ChallengeWithPlayers,
+  userId: string
+) {
+  const { creator, opponent, metric, first_day, last_day } = challenge;
+  const createdByMe = creator.id === userId;
+  const rival = createdByMe ? opponent : creator;
+  const phase = challengePhase(challenge);
+  let scores = null;
+
+  if (['ACTIVE', 'CLOSING', 'FINISHED'].includes(phase)) {
+    const workouts = await prisma.workoutSession.findMany({
+      where: {
+        user_id: { in: [userId, rival.id] },
+        // Wide enough for every time zone. The score checks the exact days.
+        completed_at: { gte: addDays(first_day!, -1), lt: addDays(last_day!, 2) },
+      },
+      select: {
+        user_id: true,
+        completed_at: true,
+        created_at: true,
+        exercises: {
+          select: {
+            sets: { select: { is_completed: true, weight: true, reps: true } },
+          },
+        },
+      },
+    });
+    const scoreOf = (playerId: string) =>
+      challengeScore(
+        metric,
+        challenge,
+        workouts.filter((workout) => workout.user_id === playerId)
+      );
+
+    scores = { mine: scoreOf(userId), rival: scoreOf(rival.id) };
+  }
+
+  return {
+    id: challenge.id,
+    metric,
+    days: challenge.days,
+    phase,
+    created_by_me: createdByMe,
+    left_by_me: challenge.left_by_id === userId,
+    rival: {
+      unique_id: rival.unique_id,
+      username: rival.username,
+      name: rival.name,
+    },
+    days_left: challengeDaysLeft(challenge),
+    scores,
+  };
+}
+
+/** Metrics these two are already competing over, or have an open invite for. */
+async function openMetrics(
+  db: Prisma.TransactionClient,
+  userId: string,
+  rivalId: string
+) {
+  const challenges = await db.challenge.findMany({
+    where: {
+      status: { in: ['PENDING', 'ACCEPTED'] },
+      OR: [
+        { creator_id: userId, opponent_id: rivalId },
+        { creator_id: rivalId, opponent_id: userId },
+      ],
+    },
+  });
+
+  return challenges.filter(isOpen).map((challenge) => challenge.metric);
+}
+
+// Open challenges and the 20 latest that ended. Works without Compete, so a
+// challenge can be finished after a trial runs out.
+app.get('/api/challenges', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const mine = { OR: [{ creator_id: userId }, { opponent_id: userId }] };
+    const open: Prisma.ChallengeWhereInput = {
+      OR: [
+        { status: 'PENDING' },
+        // Three days cover the last uploads in every time zone.
+        { status: 'ACCEPTED', last_day: { gte: addDays(new Date(), -3) } },
+      ],
+    };
+    const [current, ended] = await Promise.all([
+      prisma.challenge.findMany({
+        where: { AND: [mine, open] },
+        include: CHALLENGE_INCLUDE,
+        orderBy: { created_at: 'desc' },
+      }),
+      prisma.challenge.findMany({
+        where: {
+          AND: [mine],
+          OR: [
+            { status: 'ACCEPTED', last_day: { lt: addDays(new Date(), -3) } },
+            { status: 'LEFT' },
+            // Only the person who was turned down needs to know.
+            { status: 'DECLINED', creator_id: userId },
+          ],
+        },
+        include: CHALLENGE_INCLUDE,
+        orderBy: { created_at: 'desc' },
+        take: 20,
+      }),
+    ]);
+
+    return res.json({
+      challenges: await Promise.all(
+        [...current, ...ended].map((challenge) =>
+          describeChallenge(challenge, userId)
+        )
+      ),
+    });
+  } catch (error) {
+    console.error('Challenges error:', error);
+
+    return res.status(500).json({ error: 'Unable to load your challenges' });
+  }
+});
+
+// What can still be challenged between these two.
+app.get(
+  '/api/rivalry/:userId/challenges',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const battle = await loadBattle(req, res);
+      if (!battle) return;
+
+      const { currentUser, rival } = battle;
+
+      return res.json({
+        rival_id: rival.unique_id,
+        open_metrics: await openMetrics(prisma, currentUser.id, rival.id),
+      });
+    } catch (error) {
+      console.error('Challenge options error:', error);
+
+      return res.status(500).json({ error: 'Unable to load challenges' });
+    }
+  }
+);
+
+app.post(
+  '/api/rivalry/:userId/challenges',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { metric, days } = req.body;
+
+      if (
+        !CHALLENGE_METRICS.includes(metric) ||
+        !CHALLENGE_LENGTHS.includes(days)
+      ) {
+        return res.status(400).json({ error: 'Invalid challenge' });
+      }
+
+      const battle = await loadBattle(req, res);
+      if (!battle) return;
+
+      const { currentUser, rival, connection } = battle;
+      const challenge = await prisma.$transaction(async (tx) => {
+        // One at a time, or both friends could send the same challenge at once.
+        await tx.$queryRaw`SELECT id FROM "Connection" WHERE id = ${connection.id} FOR UPDATE`;
+
+        const open = await openMetrics(tx, currentUser.id, rival.id);
+        if (open.includes(metric)) return null;
+
+        return tx.challenge.create({
+          data: {
+            creator_id: currentUser.id,
+            opponent_id: rival.id,
+            metric,
+            days,
+          },
+          include: CHALLENGE_INCLUDE,
+        });
+      });
+
+      if (!challenge) {
+        return res.status(409).json({
+          error: 'You two already have this challenge open',
+        });
+      }
+
+      return res.status(201).json({
+        challenge: await describeChallenge(challenge, currentUser.id),
+      });
+    } catch (error) {
+      console.error('Create challenge error:', error);
+
+      return res.status(500).json({ error: 'Unable to send the challenge' });
+    }
+  }
+);
+
+app.patch('/api/challenges/:id', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const { action } = req.body;
+    const id = String(req.params.id);
+
+    if (!['ACCEPT', 'DECLINE', 'WITHDRAW', 'LEAVE'].includes(action)) {
+      return res.status(400).json({ error: 'Invalid action' });
+    }
+
+    const challenge = await prisma.challenge.findFirst({
+      where: { id, OR: [{ creator_id: userId }, { opponent_id: userId }] },
+      include: CHALLENGE_INCLUDE,
+    });
+
+    if (!challenge) {
+      return res.status(404).json({ error: 'Challenge not found' });
+    }
+
+    // Each update names the state it expects, so only one of two taps counts.
+    let changed = { count: 0 };
+
+    if (action === 'WITHDRAW') {
+      changed = await prisma.challenge.deleteMany({
+        where: { id, creator_id: userId, status: 'PENDING' },
+      });
+    } else if (action === 'LEAVE') {
+      if (['UPCOMING', 'ACTIVE'].includes(challengePhase(challenge))) {
+        changed = await prisma.challenge.updateMany({
+          where: { id, status: 'ACCEPTED' },
+          data: { status: 'LEFT', left_by_id: userId },
+        });
+      }
+    } else if (action === 'DECLINE') {
+      changed = await prisma.challenge.updateMany({
+        where: { id, opponent_id: userId, status: 'PENDING' },
+        data: { status: 'DECLINED' },
+      });
+    } else if (challenge.opponent_id === userId) {
+      // Both still need Compete to start.
+      const battle = await loadBattle(req, res, challenge.creator.unique_id);
+      if (!battle) return;
+
+      const time_zone = parseTimeZone(req.query.tz);
+
+      changed = await prisma.challenge.updateMany({
+        where: { id, status: 'PENDING' },
+        data: {
+          status: 'ACCEPTED',
+          time_zone,
+          ...challengeDates(challenge.days, time_zone),
+        },
+      });
+    }
+
+    if (changed.count === 0) {
+      return res.status(409).json({
+        error: 'This challenge has already changed',
+      });
+    }
+
+    return res.json({ message: 'Challenge updated' });
+  } catch (error) {
+    console.error('Update challenge error:', error);
+
+    return res.status(500).json({ error: 'Unable to update the challenge' });
+  }
+});
 
 // ==========================================
 // ANODOS WORKOUT API
