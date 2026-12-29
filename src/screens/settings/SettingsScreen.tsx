@@ -295,6 +295,15 @@ setWorkoutUnit(unit);
             <View style={styles.separator} />
 
             <SettingRow
+              icon="👀"
+              title="Activity Sharing"
+              subtitle="Choose if friends see your workouts"
+              onPress={() => navigation.navigate('Activity')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
               icon="🛌"
               title="Rest Days"
               subtitle="Days off that don't break your streak"

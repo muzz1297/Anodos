@@ -1,6 +1,7 @@
 
 import 'dotenv/config';
 import multer from 'multer';
+import { ACTIVITY_SELECT, describeActivity } from './lib/activity';
 import {
   addDays,
   CHALLENGE_INCLUDE,
@@ -1417,6 +1418,98 @@ app.get('/api/leaderboard', authenticateToken, async (req, res) => {
   }
 });
 
+// ACTIVITY FEED
+// Workouts of the user and their friends, newest first. Only from people who
+// share them. Works without Compete.
+app.get('/api/activity', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const limit = Math.floor(
+      Math.min(50, Math.max(1, Number(req.query.limit) || 20))
+    );
+    const before = req.query.before ? String(req.query.before) : null;
+    const select = { id: true, activity_shared_since: true };
+
+    const [me, connections] = await Promise.all([
+      prisma.user.findUniqueOrThrow({ where: { id: userId }, select }),
+      prisma.connection.findMany({
+        where: {
+          status: 'ACCEPTED',
+          OR: [{ user_a_id: userId }, { user_b_id: userId }],
+        },
+        select: { user_a: { select }, user_b: { select } },
+      }),
+    ]);
+    const friends = connections.map(({ user_a, user_b }) =>
+      user_a.id === userId ? user_b : user_a
+    );
+    const workouts = await prisma.workoutSession.findMany({
+      where: {
+        // Nobody can pin a workout to the top by dating it in the future.
+        completed_at: { lte: new Date() },
+        OR: [me, ...friends].flatMap(({ id, activity_shared_since }) =>
+          activity_shared_since
+            ? [{ user_id: id, completed_at: { gte: activity_shared_since } }]
+            : []
+        ),
+      },
+      select: ACTIVITY_SELECT,
+      orderBy: [{ completed_at: 'desc' }, { id: 'desc' }],
+      // One extra shows whether there is another page.
+      take: limit + 1,
+      ...(before && { cursor: { id: before }, skip: 1 }),
+    });
+    const page = workouts.slice(0, limit);
+
+    return res.json({
+      sharing: me.activity_shared_since !== null,
+      has_friends: friends.length > 0,
+      activity: page.map((workout) => describeActivity(workout, userId)),
+      next: workouts.length > limit ? page[limit - 1].id : null,
+    });
+  } catch (error) {
+    console.error('Activity error:', error);
+
+    return res.status(500).json({ error: 'Unable to load the activity' });
+  }
+});
+
+// SHARE WORKOUTS WITH FRIENDS
+// Off until the user turns it on, and then only for workouts from that moment.
+app.patch(
+  '/api/auth/activity-sharing',
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const id = (req as AuthenticatedRequest).authUserId!;
+      const { enabled } = req.body;
+
+      if (typeof enabled !== 'boolean') {
+        return res.status(400).json({ error: 'enabled must be true or false' });
+      }
+
+      if (enabled) {
+        // Turning it on twice keeps the first moment.
+        await prisma.user.updateMany({
+          where: { id, activity_shared_since: null },
+          data: { activity_shared_since: new Date() },
+        });
+      } else {
+        await prisma.user.update({
+          where: { id },
+          data: { activity_shared_since: null },
+        });
+      }
+
+      return res.json({ sharing: enabled });
+    } catch (error) {
+      console.error('Activity sharing error:', error);
+
+      return res.status(500).json({ error: 'Unable to change sharing' });
+    }
+  }
+);
+
 // PR BATTLE
 app.get(
   '/api/rivalry/:userId/pr-battles',
@@ -2016,7 +2109,7 @@ app.post(
 async function updatePersonalRecords(
   tx: Prisma.TransactionClient,
   userId: string,
-  exercises: Parameters<typeof bestLifts>[0],
+  exercises: (Parameters<typeof bestLifts>[0][number] & { id: string })[],
   achievedAt: Date
 ) {
   const best = bestLifts(exercises);
@@ -2029,7 +2122,22 @@ async function updatePersonalRecords(
   );
 
   for (const [exerciseId, lift] of best) {
-    if (!isBetterLift(lift, currentByExercise.get(exerciseId))) continue;
+    const current = currentByExercise.get(exerciseId);
+    if (!isBetterLift(lift, current)) continue;
+
+    // The first time an exercise is logged there is nothing to beat.
+    if (current) {
+      await tx.workoutExercise.updateMany({
+        where: {
+          id: {
+            in: exercises
+              .filter(({ exercise }) => exercise.exercise_id === exerciseId)
+              .map(({ id }) => id),
+          },
+        },
+        data: { beat_record: true },
+      });
+    }
 
     await tx.personalRecord.upsert({
       where: {
