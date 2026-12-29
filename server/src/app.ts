@@ -47,7 +47,9 @@ import {
   weekStart,
   type RestDayPlan,
 } from './lib/restDays';
+import { privacyPage } from './lib/privacyPage';
 import { supabaseAdmin } from './lib/supabase';
+import { supportEmail } from './lib/webPage';
 import {
   bestLifts,
   isBetterLift,
@@ -357,6 +359,16 @@ app.get('/health', async (_req, res) => {
     console.error('Health check failed:', error);
     res.status(500).json({ status: 'unhealthy' });
   }
+});
+
+// PRIVACY POLICY, linked from the app and the Play Store
+app.get('/privacy', (_req, res) => {
+  res.send(privacyPage());
+});
+
+// WHERE USERS CAN GET HELP
+app.get('/api/support', (_req, res) => {
+  res.json({ email: supportEmail() });
 });
 
 // USER REGISTRATION
