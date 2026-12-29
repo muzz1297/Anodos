@@ -1,6 +1,7 @@
+import { backupNote, escapeHtml, webPage } from './webPage';
+
 // The web page where people can delete their account without the app. Google
-// Play requires one. It works without JavaScript, which the server's security
-// headers would block inside a page.
+// Play requires one.
 
 type Page = {
   /** SENT: a code was emailed, so ask for that instead of the password. */
@@ -8,27 +9,6 @@ type Page = {
   email?: string;
   error?: string;
 };
-
-const escapeHtml = (text: string) =>
-  text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
-
-const STYLE = `
-  body { margin: 0; background: #0B0E14; color: #F5F6FA; font: 16px/1.55 system-ui, sans-serif; }
-  main { max-width: 480px; margin: 0 auto; padding: 48px 24px; }
-  .brand { color: #FF6B35; font-weight: 800; letter-spacing: 2px; margin: 0; }
-  h1 { font-size: 30px; line-height: 1.2; margin: 8px 0 16px; }
-  h2 { font-size: 18px; margin: 32px 0 8px; }
-  p, ul { color: #B4B9C9; }
-  ul { padding-left: 20px; }
-  a { color: #FF8A5C; }
-  form { background: #141821; border: 1px solid #262C3A; border-radius: 16px; padding: 20px; margin: 24px 0; }
-  label { display: block; font-weight: 600; margin-bottom: 16px; }
-  input:not([type=checkbox]) { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 12px; font: inherit; color: inherit; background: #0B0E14; border: 1px solid #5C6479; border-radius: 10px; }
-  .check { font-weight: 400; }
-  button { width: 100%; padding: 14px; font: inherit; font-weight: 700; color: #F5F6FA; background: none; border: 1px solid #5C6479; border-radius: 12px; cursor: pointer; }
-  .delete { background: #B3261E; border-color: #B3261E; }
-  [role=alert] { color: #FFB4AB; border: 1px solid #B3261E; border-radius: 12px; padding: 12px 16px; }
-`;
 
 const SUBSCRIPTION = `<p><strong>Deleting your account doesn't cancel a subscription.</strong> If you
 pay for Compete, cancel it in
@@ -88,23 +68,15 @@ ${
 </ul>
 <h2>What is kept</h2>
 <p>If you bought a subscription, Google and our payment service RevenueCat keep the record of the
-payment. RevenueCat knows you by a random number, not by your name or email address.</p>
-${SUBSCRIPTION}`;
+payment. RevenueCat knows you by a random number, which it also keeps, but not by your name or email
+address.</p>
+${backupNote()}
+${SUBSCRIPTION}
+<p><a href="/privacy">Privacy Policy</a></p>`;
 };
 
-export const deleteAccountPage = (page: Page = {}) => `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Delete your ANODOS account</title>
-<style>${STYLE}</style>
-</head>
-<body>
-<main>
-<p class="brand">ANODOS</p>
-${page.step === 'DELETED' ? DELETED : form(page)}
-</main>
-</body>
-</html>
-`;
+export const deleteAccountPage = (page: Page = {}) =>
+  webPage(
+    'Delete your ANODOS account',
+    page.step === 'DELETED' ? DELETED : form(page)
+  );

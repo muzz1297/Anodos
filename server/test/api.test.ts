@@ -441,4 +441,35 @@ describeApi('API', () => {
     assert.equal(upload.status, 400);
     assert.match(((await upload.json()) as any).error, /Only JPG/);
   });
+
+  test('the privacy policy and support address come from the settings', async () => {
+    const page = async () => {
+      const response = await fetch(`${baseUrl}/privacy`);
+      assert.equal(response.status, 200);
+      return response.text();
+    };
+    const support = async () =>
+      (await call('GET', '/api/support')).data.email;
+
+    // Impossible to overlook before publishing.
+    assert.match(await page(), /\[SUPPORT_EMAIL is not set\]/);
+    assert.match(await page(), /\[OPERATOR_NAME is not set\]/);
+    assert.doesNotMatch(await page(), /backups/);
+    assert.equal(await support(), null);
+
+    process.env.SUPPORT_EMAIL = 'help@test.dev';
+    process.env.OPERATOR_NAME = 'Smith & <Sons>';
+    process.env.BACKUP_DAYS = '7';
+    const html = await page();
+    assert.doesNotMatch(html, /is not set/);
+    assert.match(html, /<title>ANODOS Privacy Policy<\/title>/);
+    assert.match(html, /href="mailto:help@test.dev"/);
+    assert.match(html, /Smith &#38; &#60;Sons&#62;/);
+    assert.match(html, /up to 7 days/);
+    assert.equal(await support(), 'help@test.dev');
+    assert.match(
+      await (await fetch(`${baseUrl}/delete-account`)).text(),
+      /up to 7 days/
+    );
+  });
 });
