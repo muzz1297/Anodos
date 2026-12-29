@@ -74,6 +74,40 @@ They don't work in Expo Go or a simulator, only in a build on a real phone.
 Challenge results are sent by a timer in the backend, so it has to stay running.
 Hosting that puts it to sleep sends them late.
 
+### 5. Subscriptions (Android)
+
+Compete is sold through Google Play. [RevenueCat](https://www.revenuecat.com) keeps
+track of who has paid, and the backend asks RevenueCat. Without these steps the app
+runs normally and says that subscriptions aren't available.
+
+**Try it without Google Play.** Do step 2, then put the RevenueCat Test Store's key
+(`test_...`) in `.env` as `EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` and run
+`npx expo start`. Purchases are pretend. That key only works in development.
+
+1. In the Play Console, create the app and a subscription with the prices you want,
+   for example one monthly and one yearly plan. Don't add a free trial there: the
+   free month is built into the app.
+2. On RevenueCat, create a project with one entitlement, and add every plan to that
+   entitlement and to the default offering. The app shows whatever is in the
+   offering. Any active entitlement unlocks Compete, so don't use this project for
+   anything else.
+3. Connect the Play Console app to the project, following RevenueCat's guide. Its
+   public key (`goog_...`) goes into the build:
+
+   ```
+   npx eas-cli env:set --name EXPO_PUBLIC_REVENUECAT_ANDROID_KEY --value goog_... --environment preview --visibility plaintext
+   ```
+
+   and once more with `--environment production`.
+4. Under API keys, create a **secret** v2 key that may read customers
+   (`customer_information:customers:read`). Put it and the project ID in
+   `server/.env`. **Never put the secret key in the app.**
+5. Add a webhook to `https://your-backend.example/api/webhooks/revenuecat`. Its
+   authorization header is the value of `REVENUECAT_WEBHOOK_AUTH` in `server/.env`.
+
+If a user restores their purchase on a second ANODOS account, the subscription moves
+there. This is RevenueCat's default, so leave "Transfer to new App User ID" on.
+
 ## Tests
 
 ```
@@ -102,7 +136,7 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
   break it, and the other days are their weekly goal
 - Friend search and requests
-- A 30-day Compete trial per account
+- A 30-day Compete trial per account, then a subscription through Google Play
 - PR battles and consistency battles between two friends who both have Compete,
   and a leaderboard of everyone in your circle who has it
 - An activity feed of friends' workouts and the records they beat. Sharing is off
@@ -115,6 +149,7 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 
 ## Not built yet
 
-- RevenueCat billing. When a trial ends, Compete locks again. For development,
-  `COMPETE_TEST_MODE=true` on the backend unlocks it for everyone
 - Camera rep counting
+
+For development, `COMPETE_TEST_MODE=true` on the backend unlocks Compete for
+everyone.

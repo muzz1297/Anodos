@@ -16,6 +16,7 @@ import {
 } from '../lib/api';
 import type { CompeteAccess } from '../lib/compete';
 import { registerForNotifications } from '../services/notificationService';
+import { connectPurchases } from '../services/purchases';
 import { useWorkoutStore } from '../store/workoutStore';
 import WelcomeScreen from '../screens/onboarding/WelcomeScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -39,6 +40,7 @@ import LeaderboardScreen from '../screens/compete/LeaderboardScreen';
 import ActivityScreen from '../screens/compete/ActivityScreen';
 import ChallengesScreen from '../screens/compete/ChallengesScreen';
 import NewChallengeScreen from '../screens/compete/NewChallengeScreen';
+import SubscriptionScreen from '../screens/compete/SubscriptionScreen';
 
 export type Rival = {
   connectionId: string;
@@ -72,6 +74,7 @@ export type RootStackParamList = {
   PRBattles: { rival: Rival } | undefined;
   ConsistencyBattle: { rival: Rival } | undefined;
   Leaderboard: undefined;
+  Subscription: undefined;
   Activity: undefined;
   Challenges: { fromNotification: string } | undefined;
   NewChallenge: { rival: Rival } | undefined;
@@ -98,7 +101,12 @@ export default function RootNavigator() {
     Promise.all([SecureStore.getItemAsync(AUTH_TOKEN_KEY), workoutStoreReady()])
       .then(([token]) => {
         setInitialRoute(token ? 'MainTabs' : 'Welcome');
-        if (token) registerForNotifications(false);
+        if (!token) return;
+
+        registerForNotifications(false);
+        const { accountId } = useWorkoutStore.getState();
+        // The subscription screen tries again if this fails.
+        if (accountId) connectPurchases(accountId).catch(() => undefined);
       })
       .catch(() => setInitialRoute('Welcome'));
   }, []);
@@ -233,6 +241,7 @@ export default function RootNavigator() {
           component={ConsistencyBattleScreen}
         />
         <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+        <Stack.Screen name="Subscription" component={SubscriptionScreen} />
         <Stack.Screen name="Activity" component={ActivityScreen} />
         <Stack.Screen name="Challenges" component={ChallengesScreen} />
         <Stack.Screen name="NewChallenge" component={NewChallengeScreen} />

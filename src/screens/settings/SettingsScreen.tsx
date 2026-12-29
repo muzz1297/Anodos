@@ -261,6 +261,15 @@ setWorkoutUnit(unit);
             <View style={styles.separator} />
 
             <SettingRow
+              icon="⚔"
+              title="Compete Subscription"
+              subtitle="See plans, manage or cancel"
+              onPress={() => navigation.navigate('Subscription')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
   icon="🔒"
   title="Privacy & Security"
   subtitle="Manage your account security"

@@ -141,8 +141,8 @@ export default function RivalProfileScreen() {
 
     <Text style={styles.lockedDescription}>
       {state === 'RIVAL LOCKED'
-        ? `You're ready. ${displayName} needs ANODOS COMPETE too, and can start a free month from their Compete tab.`
-        : 'Start your free month from the Compete tab to battle your friends.'}
+        ? `You're ready. ${displayName} needs ANODOS COMPETE too, and can get it from their Compete tab.`
+        : 'Get ANODOS COMPETE from the Compete tab to battle your friends.'}
     </Text>
 
     <View style={styles.lockedDivider} />

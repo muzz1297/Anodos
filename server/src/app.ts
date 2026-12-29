@@ -15,7 +15,18 @@ import {
   isResultDue,
   METRIC_NAMES,
 } from './lib/challenges';
-import { COMPETE_SELECT, competeStatus } from './lib/compete';
+import {
+  COMPETE_SELECT,
+  competeStatus,
+  RENEWAL_DAYS,
+  subscriptionNeedsCheck,
+} from './lib/compete';
+import {
+  canCheckSubscriptions,
+  customersIn,
+  isFromRevenueCat,
+  refreshSubscription,
+} from './lib/subscription';
 import { consistency, dayNumberIn, parseTimeZone } from './lib/consistency';
 import {
   canSendEmail,
@@ -147,6 +158,16 @@ const passwordChangeLimiter = rateLimit({
 const challengeLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   limit: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: TOO_MANY_ATTEMPTS,
+  keyGenerator: (req) => (req as AuthenticatedRequest).authUserId ?? '',
+});
+
+// Each one asks RevenueCat, which allows 480 a minute for all users together.
+const subscriptionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: TOO_MANY_ATTEMPTS,
@@ -777,10 +798,19 @@ app.get('/api/auth/me', authenticateToken, async (req, res) => {
     const {
       compete_trial_started_at,
       compete_trial_consumed,
+      compete_subscription_ends_at,
       rest_day_plans,
       ...publicUser
     } = user;
     const today = dayNumberIn(parseTimeZone(req.query.tz))(new Date());
+
+    // Normally RevenueCat's webhook was here first. Not awaited: the app asks
+    // again within a minute.
+    if (subscriptionNeedsCheck(user) && canCheckSubscriptions()) {
+      refreshSubscription(prisma, user.id).catch((error) =>
+        console.error('Subscription check error:', error)
+      );
+    }
 
     return res.json({
       user: {
@@ -1148,7 +1178,15 @@ app.post('/api/compete/trial', authenticateToken, async (req, res) => {
         id: userId,
         compete_trial_started_at: null,
         compete_trial_consumed: false,
-        compete_subscription_status: { not: 'active' },
+        // The opposite of "subscribed" in competeStatus().
+        OR: [
+          { compete_subscription_status: { not: 'active' } },
+          {
+            compete_subscription_ends_at: {
+              lte: new Date(Date.now() - RENEWAL_DAYS * 24 * 60 * 60 * 1000),
+            },
+          },
+        ],
       },
       data: {
         compete_trial_started_at: new Date(),
@@ -1176,6 +1214,62 @@ app.post('/api/compete/trial', authenticateToken, async (req, res) => {
     console.error('Start trial error:', error);
 
     return res.status(500).json({ error: 'Unable to start your free trial' });
+  }
+});
+
+// LOOK UP THE USER'S SUBSCRIPTION
+// The app calls this after a purchase, so nobody waits for the webhook.
+app.post(
+  '/api/compete/subscription/refresh',
+  authenticateToken,
+  subscriptionLimiter,
+  async (req, res) => {
+    const unavailable = {
+      error: 'Unable to check your subscription. Please try again.',
+      code: 'SUBSCRIPTION_CHECK_FAILED',
+    };
+
+    if (!canCheckSubscriptions()) {
+      console.error('REVENUECAT_SECRET_KEY or REVENUECAT_PROJECT_ID is missing');
+      return res.status(503).json(unavailable);
+    }
+
+    try {
+      const userId = (req as AuthenticatedRequest).authUserId!;
+      await refreshSubscription(prisma, userId);
+      const user = await prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: COMPETE_SELECT,
+      });
+
+      return res.json({ compete: competeStatus(user) });
+    } catch (error) {
+      console.error('Subscription refresh error:', error);
+
+      return res.status(502).json(unavailable);
+    }
+  }
+);
+
+// REVENUECAT WEBHOOK: something changed for these users
+app.post('/api/webhooks/revenuecat', async (req, res) => {
+  if (!isFromRevenueCat(req.headers.authorization)) {
+    return res.status(401).json({ error: 'Not allowed' });
+  }
+
+  try {
+    const users = await prisma.user.findMany({
+      where: { id: { in: customersIn(req.body?.event) } },
+      select: { id: true },
+    });
+    await Promise.all(users.map(({ id }) => refreshSubscription(prisma, id)));
+
+    return res.json({ received: true });
+  } catch (error) {
+    // Anything but a 200 makes RevenueCat try again later.
+    console.error('RevenueCat webhook error:', error);
+
+    return res.status(500).json({ error: 'Unable to update the subscription' });
   }
 });
 

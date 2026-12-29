@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { apiRequest, AUTH_TOKEN_KEY } from '../lib/api';
 import { useWorkoutStore } from '../store/workoutStore';
 import { registerForNotifications } from './notificationService';
+import { connectPurchases } from './purchases';
 import { syncPendingWorkouts } from './workoutSync';
 
 export async function startSession(token: string, userId: string) {
@@ -11,6 +12,7 @@ export async function startSession(token: string, userId: string) {
   useWorkoutStore.getState().switchAccount(userId);
   // Without asking: that happens when there is something to be notified about.
   registerForNotifications(false);
+  connectPurchases(userId).catch(() => undefined);
 }
 
 /** Forgets the account on this device. */

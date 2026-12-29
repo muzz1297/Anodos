@@ -21,6 +21,9 @@ version, and take a screenshot.
 - [ ] Set up Firebase (README, "Push notifications").
 - [ ] Set up Resend for password reset emails, and the `profile-photos` bucket in
       Supabase.
+- [ ] Set up subscriptions (README, "Subscriptions"). In the Play Console, add the
+      Google accounts of both phones as license testers, so that buying costs
+      nothing. Only section 6 needs this, so it can wait.
 - [ ] Build with `npx eas-cli build --platform android --profile preview` and
       install the APK on both phones.
 
@@ -87,3 +90,23 @@ version, and take a screenshot.
       days and leaves one day for late uploads.
 - [ ] **5.3** Open the app that day. You are still logged in on both phones. Being
       logged out only happens after 30 days without opening the app.
+
+## 6. Subscription
+
+Only with a Google account that is a license tester. Otherwise it costs real money.
+
+- [ ] **6.1** On A, open Settings > Compete Subscription. The plans show your prices
+      in the right currency.
+- [ ] **6.2** Tap SUBSCRIBE and close Google's payment screen. Nothing is bought and
+      no error appears.
+- [ ] **6.3** Tap SUBSCRIBE again. While Google's payment screen is open, switch to
+      another app and back. The payment screen is still there.
+- [ ] **6.4** Finish the purchase. The screen changes to YOUR SUBSCRIPTION with the
+      renewal date.
+- [ ] **6.5** Tap MANAGE OR CANCEL. Google Play opens. Cancel there and go back to
+      ANODOS. It says until when you keep COMPETE.
+- [ ] **6.6** Wait until that time has passed. Test subscriptions only last minutes.
+      The screen offers the plans again.
+- [ ] **6.7** Tap a notification while the app is open in the background. The same
+      app comes back, not a second copy. Buying needed a change to how Android
+      starts the app, and this checks it.

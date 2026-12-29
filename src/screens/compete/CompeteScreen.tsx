@@ -399,8 +399,18 @@ return (
           <Text style={styles.premiumDescription}>
             {compete.trial_available
               ? 'Battle your friends over personal records with ANODOS COMPETE.'
-              : 'Subscriptions are coming soon. Your workouts and records are safe, and TRAIN stays free.'}
+              : 'Subscribe to keep battling your friends. Your workouts and records are safe, and TRAIN stays free.'}
           </Text>
+
+          {!compete.trial_available && (
+            <TouchableOpacity
+              style={styles.premiumButton}
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('Subscription')}
+            >
+              <Text style={styles.premiumButtonText}>SEE PLANS →</Text>
+            </TouchableOpacity>
+          )}
 
           {compete.trial_available && (
             <>
