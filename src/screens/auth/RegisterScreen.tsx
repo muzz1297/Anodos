@@ -18,6 +18,7 @@ import RestDayPicker from '../../components/RestDayPicker';
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { apiRequest } from '../../lib/api';
+import { openPrivacyPolicy } from '../../lib/links';
 import { startSession } from '../../services/session';
 type Props = NativeStackScreenProps<RootStackParamList, 'Register'>;
 
@@ -295,6 +296,17 @@ navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] });
       This includes the Fitness Safety and Personal Responsibility
       Acknowledgment.
     </Text>
+
+    <TouchableOpacity onPress={openPrivacyPolicy}>
+      <Text
+        style={[
+          styles.termsText,
+          { color: colors.ember, fontWeight: '900', marginTop: 10 },
+        ]}
+      >
+        How we use your data: Privacy Policy
+      </Text>
+    </TouchableOpacity>
   </View>
 </View>
           {error ? <Text style={styles.errorText}>{error}</Text> : null}

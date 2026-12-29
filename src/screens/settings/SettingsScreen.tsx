@@ -21,6 +21,7 @@ import EditProfileModal, {
 } from '../profile/EditProfileModal';
 
 import { apiRequest } from '../../lib/api';
+import { openPrivacyPolicy } from '../../lib/links';
 import { registerForNotifications } from '../../services/notificationService';
 import {
   clearSession,
@@ -349,8 +350,17 @@ setWorkoutUnit(unit);
             <SettingRow
               icon="❓"
               title="Help & Support"
-              subtitle="Get assistance with ANODOS"
-              onPress={() => comingSoon('Help & Support')}
+              subtitle="Answers, and how to reach us"
+              onPress={() => navigation.navigate('Help')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
+              icon="📄"
+              title="Privacy Policy"
+              subtitle="What we know about you, and who sees it"
+              onPress={openPrivacyPolicy}
             />
 
             <View style={styles.separator} />
@@ -411,12 +421,6 @@ const handleNotifications = async () => {
   );
 };
 
-const comingSoon = (feature: string) => {
-  Alert.alert(
-    feature,
-    'This feature is coming soon to ANODOS.',
-  );
-};
 const styles = StyleSheet.create({
   container: {
     flex: 1,
