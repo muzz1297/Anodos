@@ -92,8 +92,8 @@ export default function RootNavigator() {
     'Welcome' | 'MainTabs' | null
   >(null);
 
-  // Stay logged in between launches. An expired token is caught by the first
-  // request, which sends the user back to Welcome.
+  // Stay logged in between launches. A session that is over is caught by the
+  // first request, which sends the user back to Welcome.
   useEffect(() => {
     Promise.all([SecureStore.getItemAsync(AUTH_TOKEN_KEY), workoutStoreReady()])
       .then(([token]) => {
