@@ -289,6 +289,16 @@ setWorkoutUnit(unit);
               danger
               onPress={handleLogoutAll}
             />
+
+            <View style={styles.separator} />
+
+            <SettingRow
+              icon="🗑"
+              title="Delete Account"
+              subtitle="Delete your account and all its data"
+              danger
+              onPress={() => navigation.navigate('DeleteAccount')}
+            />
           </View>
         </View>
 

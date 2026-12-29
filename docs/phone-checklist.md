@@ -110,3 +110,17 @@ Only with a Google account that is a license tester. Otherwise it costs real mon
 - [ ] **6.7** Tap a notification while the app is open in the background. The same
       app comes back, not a second copy. Buying needed a change to how Android
       starts the app, and this checks it.
+
+## 7. Deleting an account
+
+Do this last, with an account you don't need any more.
+
+- [ ] **7.1** On B, open Settings > Delete Account. If B has a subscription, the
+      screen says to cancel it first, and OPEN GOOGLE PLAY opens the right page.
+- [ ] **7.2** Enter the password and delete the account. B is back at the start, and
+      logging in no longer works.
+- [ ] **7.3** On A, B is gone from the friends and challenges.
+- [ ] **7.4** In Supabase, B's photo is gone from `profile-photos`.
+- [ ] **7.5** Create a new account on B. In the phone's browser, open
+      `/delete-account` on your backend's address, ask for a code and delete the
+      account with it.

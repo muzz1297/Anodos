@@ -5,6 +5,9 @@ export type CompeteStatus = {
   trial_ends_at: string | null;
 };
 
+export const PLAY_SUBSCRIPTIONS =
+  'https://play.google.com/store/account/subscriptions';
+
 export type CompeteAccess = { currentUser: boolean; friend: boolean };
 
 /** Both people need Compete. Says who is missing it. */
