@@ -28,24 +28,44 @@ export const canSendEmail = () =>
   printsCodes() ||
   Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 
-export async function sendResetCode(email: string, code: string) {
+const EMAILS = {
+  reset: {
+    name: 'password reset code',
+    use: 'Enter it in the app',
+    result: 'choose a new password',
+    otherwise: 'Your password stays the same.',
+  },
+  delete: {
+    name: 'account deletion code',
+    use: 'Enter it on the web page',
+    result: 'delete your account and everything in it',
+    otherwise: 'Your account stays as it is.',
+  },
+};
+
+export async function sendResetCode(
+  email: string,
+  code: string,
+  purpose: keyof typeof EMAILS
+) {
+  const { name, use, result, otherwise } = EMAILS[purpose];
   const readable = `${code.slice(0, 4)}-${code.slice(4)}`;
 
   if (printsCodes()) {
-    console.log(`Password reset code for ${email}: ${readable}`);
+    console.log(`ANODOS ${name} for ${email}: ${readable}`);
     return;
   }
 
   const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
     from: process.env.EMAIL_FROM!,
     to: email,
-    subject: 'Your ANODOS password reset code',
+    subject: `Your ANODOS ${name}`,
     text: [
-      `Your ANODOS password reset code is ${readable}`,
+      `Your ANODOS ${name} is ${readable}`,
       '',
-      `Enter it in the app within ${RESET_CODE_MINUTES} minutes to choose a new password.`,
+      `${use} within ${RESET_CODE_MINUTES} minutes to ${result}.`,
       '',
-      "If you didn't ask for this, you can ignore this email. Your password stays the same. Never share this code with anyone.",
+      `If you didn't ask for this, you can ignore this email. ${otherwise} Never share this code with anyone.`,
     ].join('\n'),
   });
 

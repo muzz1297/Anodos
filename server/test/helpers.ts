@@ -13,6 +13,7 @@ let server: Server;
 let mailServer: Server;
 let pushServer: Server;
 let billingServer: Server;
+let storageServer: Server;
 let counter = 0;
 
 export let prisma: typeof import('../src/app').prisma;
@@ -26,6 +27,9 @@ export const pushes: {
 }[] = [];
 /** What the fake RevenueCat answers: end dates per user, or an error code. */
 export const billing = new Map<string, (number | null)[] | number>();
+/** Paths in the fake Supabase storage. */
+export const photos = new Set<string>();
+export const storage = { down: false };
 export const WEBHOOK_AUTH = 'webhook-password';
 // Test files run in their own processes, at the same time.
 export const runId = `${Date.now().toString(36)}${process.pid.toString(36)}`;
@@ -102,7 +106,46 @@ const start = async () => {
   process.env.REVENUECAT_PROJECT_ID = 'proj';
   process.env.REVENUECAT_WEBHOOK_AUTH = WEBHOOK_AUTH;
 
-  process.env.SUPABASE_URL = 'http://localhost:1';
+  // Stands in for Supabase storage.
+  storageServer = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString();
+      const path = req.url!.replace('/storage/v1/object/', '');
+      const answer = (status: number, data: unknown) => {
+        res.statusCode = status;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(data));
+      };
+
+      if (storage.down) return answer(500, { message: 'down' });
+
+      if (path === 'list/profile-photos') {
+        const folder = `${JSON.parse(body).prefix}/`;
+        return answer(
+          200,
+          [...photos]
+            .filter((photo) => photo.startsWith(folder))
+            .map((photo) => ({ name: photo.slice(folder.length) }))
+        );
+      }
+
+      if (req.method === 'DELETE') {
+        JSON.parse(body).prefixes.forEach((photo: string) =>
+          photos.delete(photo)
+        );
+        return answer(200, []);
+      }
+
+      photos.add(path.replace('profile-photos/', ''));
+      return answer(200, { Key: path, Id: path });
+    });
+  }).listen(0);
+  await new Promise((resolve) => storageServer.once('listening', resolve));
+  process.env.SUPABASE_URL = `http://127.0.0.1:${
+    (storageServer.address() as AddressInfo).port
+  }`;
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test';
 
   // The app's strong hashing takes half a second per password. Test accounts
@@ -137,6 +180,7 @@ const stop = async () => {
   mailServer?.close();
   pushServer?.close();
   billingServer?.close();
+  storageServer?.close();
   await prisma?.$disconnect();
 };
 

@@ -28,6 +28,8 @@ import {
   refreshSubscription,
 } from './lib/subscription';
 import { consistency, dayNumberIn, parseTimeZone } from './lib/consistency';
+import { deleteAccount } from './lib/deleteAccount';
+import { deleteAccountPage } from './lib/deleteAccountPage';
 import {
   canSendEmail,
   createResetCode,
@@ -91,6 +93,12 @@ const TOO_MANY_ATTEMPTS = {
   code: 'RATE_LIMITED',
 };
 
+/** For limits shared with the web page, where JSON would look broken. */
+const tooManyAttempts = (req: Request) =>
+  req.path.startsWith('/delete-account')
+    ? deleteAccountPage({ error: TOO_MANY_ATTEMPTS.error })
+    : TOO_MANY_ATTEMPTS;
+
 const requestEmail = (req: Request) =>
   String(req.body?.email ?? '').trim().toLowerCase();
 
@@ -104,7 +112,7 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  message: TOO_MANY_ATTEMPTS,
+  message: tooManyAttempts,
   keyGenerator: loginKey,
 });
 
@@ -114,7 +122,7 @@ const resetEmailLimiter = rateLimit({
   limit: 3,
   standardHeaders: true,
   legacyHeaders: false,
-  message: TOO_MANY_ATTEMPTS,
+  message: tooManyAttempts,
   keyGenerator: requestEmail,
 });
 
@@ -123,7 +131,7 @@ const resetNetworkLimiter = rateLimit({
   limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
-  message: TOO_MANY_ATTEMPTS,
+  message: tooManyAttempts,
 });
 
 const resetCodeLimiter = rateLimit({
@@ -601,6 +609,36 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
   }
 });
 
+/** Proves that someone owns the account's email address. */
+async function emailCode(email: string, purpose: 'reset' | 'delete') {
+  const code = createResetCode();
+  const { count } = await prisma.user.updateMany({
+    where: { email },
+    data: {
+      password_reset_token_hash: hashResetCode(code, String(JWT_SECRET)),
+      password_reset_expires_at: new Date(
+        Date.now() + RESET_CODE_MINUTES * 60 * 1000
+      ),
+    },
+  });
+
+  // Not awaited: a slower answer would reveal that the account exists.
+  if (count > 0) {
+    sendResetCode(email, code, purpose).catch((error) =>
+      console.error('Code email error:', error)
+    );
+  }
+}
+
+const withValidCode = (email: string, code: string) => ({
+  email,
+  password_reset_token_hash: hashResetCode(code, String(JWT_SECRET)),
+  password_reset_expires_at: { gt: new Date() },
+});
+
+const isEmailAddress = (email: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
 // SEND A PASSWORD RESET CODE
 app.post(
   '/api/auth/forgot-password',
@@ -610,7 +648,7 @@ app.post(
     try {
       const email = requestEmail(req);
 
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!isEmailAddress(email)) {
         return res.status(400).json({ error: 'Invalid email address' });
       }
 
@@ -621,23 +659,7 @@ app.post(
         });
       }
 
-      const code = createResetCode();
-      const { count } = await prisma.user.updateMany({
-        where: { email },
-        data: {
-          password_reset_token_hash: hashResetCode(code, String(JWT_SECRET)),
-          password_reset_expires_at: new Date(
-            Date.now() + RESET_CODE_MINUTES * 60 * 1000
-          ),
-        },
-      });
-
-      // Not awaited: a slower answer would reveal that the account exists.
-      if (count > 0) {
-        sendResetCode(email, code).catch((error) =>
-          console.error('Password reset email error:', error)
-        );
-      }
+      await emailCode(email, 'reset');
 
       return res.json({
         message: 'If an account uses this email, a code is on its way.',
@@ -669,11 +691,7 @@ app.post('/api/auth/reset-password', resetCodeLimiter, async (req, res) => {
       });
     }
 
-    const validCode = {
-      email: requestEmail(req),
-      password_reset_token_hash: hashResetCode(code, String(JWT_SECRET)),
-      password_reset_expires_at: { gt: new Date() },
-    };
+    const validCode = withValidCode(requestEmail(req), code);
     const user = await prisma.user.findFirst({
       where: validCode,
       select: { id: true },
@@ -1166,6 +1184,126 @@ app.patch('/api/auth/change-password', authenticateToken, passwordChangeLimiter,
   }
 });
 
+// DELETE THE ACCOUNT
+app.post(
+  '/api/auth/delete-account',
+  authenticateToken,
+  passwordChangeLimiter,
+  async (req, res) => {
+    try {
+      const userId = (req as AuthenticatedRequest).authUserId!;
+      const { password } = req.body;
+
+      if (typeof password !== 'string' || !password) {
+        return res.status(400).json({ error: 'Enter your password' });
+      }
+
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { password_hash: true },
+      });
+
+      if (
+        !user?.password_hash ||
+        !(await bcrypt.compare(password, user.password_hash))
+      ) {
+        return res.status(401).json({ error: 'Your password is incorrect' });
+      }
+
+      await deleteAccount(prisma, userId);
+
+      return res.json({ message: 'Account deleted' });
+    } catch (error) {
+      console.error('Delete account error:', error);
+
+      return res.status(500).json({
+        error: 'Unable to delete your account. Please try again.',
+      });
+    }
+  }
+);
+
+const pageForm = express.urlencoded({ extended: false });
+
+// WEB PAGE TO DELETE AN ACCOUNT WITHOUT THE APP
+app.get('/delete-account', (_req, res) => {
+  res.send(deleteAccountPage());
+});
+
+app.post(
+  '/delete-account/code',
+  pageForm,
+  resetNetworkLimiter,
+  resetEmailLimiter,
+  async (req, res) => {
+    const email = requestEmail(req);
+    const fail = (status: number, error: string) =>
+      res.status(status).send(deleteAccountPage({ email, error }));
+
+    try {
+      if (!isEmailAddress(email)) return fail(400, 'Enter your email address.');
+
+      if (!canSendEmail()) {
+        console.error('Delete account: RESEND_API_KEY or EMAIL_FROM is missing');
+        return fail(503, "We can't send emails right now. Please try again later.");
+      }
+
+      await emailCode(email, 'delete');
+
+      return res.send(deleteAccountPage({ step: 'SENT', email }));
+    } catch (error) {
+      console.error('Delete account code error:', error);
+
+      return fail(500, 'Something went wrong. Please try again.');
+    }
+  }
+);
+
+app.post('/delete-account', pageForm, loginLimiter, async (req, res) => {
+  const email = requestEmail(req);
+  const { password, code, confirm } = req.body;
+  const usesCode = typeof code === 'string';
+  const fail = (status: number, error: string) =>
+    res
+      .status(status)
+      .send(
+        deleteAccountPage({ step: usesCode ? 'SENT' : 'START', email, error })
+      );
+
+  try {
+    if (confirm !== 'yes') {
+      return fail(400, "Confirm that you understand this can't be undone.");
+    }
+
+    const user = await prisma.user.findFirst({
+      where: usesCode ? withValidCode(email, code) : { email },
+      select: { id: true, password_hash: true },
+    });
+    const allowed =
+      user &&
+      (usesCode ||
+        (typeof password === 'string' &&
+          user.password_hash !== null &&
+          (await bcrypt.compare(password, user.password_hash))));
+
+    if (!allowed) {
+      return fail(
+        401,
+        usesCode
+          ? 'This code is wrong or has expired.'
+          : 'The email or password is incorrect.'
+      );
+    }
+
+    await deleteAccount(prisma, user.id);
+
+    return res.send(deleteAccountPage({ step: 'DELETED' }));
+  } catch (error) {
+    console.error('Delete account page error:', error);
+
+    return fail(500, 'Your account could not be deleted. Please try again.');
+  }
+});
 
 // START THE FREE COMPETE TRIAL
 app.post('/api/compete/trial', authenticateToken, async (req, res) => {
