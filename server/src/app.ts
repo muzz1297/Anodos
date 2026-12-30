@@ -30,14 +30,26 @@ import {
 import { consistency, dayNumberIn, parseTimeZone } from './lib/consistency';
 import { deleteAccount } from './lib/deleteAccount';
 import { deleteAccountPage } from './lib/deleteAccountPage';
+import { canSendEmail } from './lib/email';
 import {
-  canSendEmail,
   createResetCode,
   hashResetCode,
   RESET_CODE_MINUTES,
   sendResetCode,
 } from './lib/passwordReset';
+import {
+  blockUser,
+  friendshipOf,
+  isBlocked,
+  lockPair,
+  removeFriend,
+} from './lib/people';
 import { isExpoPushToken, sendPush, type PushMessage } from './lib/push';
+import {
+  emailReport,
+  MAX_REPORT_LENGTH,
+  REPORT_REASONS,
+} from './lib/reports';
 import {
   dateOfDay,
   parseRestDays,
@@ -178,6 +190,16 @@ const challengeLimiter = rateLimit({
 const subscriptionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: TOO_MANY_ATTEMPTS,
+  keyGenerator: (req) => (req as AuthenticatedRequest).authUserId ?? '',
+});
+
+// Each one sends an email.
+const reportLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: TOO_MANY_ATTEMPTS,
@@ -2008,10 +2030,13 @@ app.post(
       const { currentUser, rival, connection } = battle;
       const challenge = await prisma.$transaction(async (tx) => {
         // One at a time, or both friends could send the same challenge at once.
-        await tx.$queryRaw`SELECT id FROM "Connection" WHERE id = ${connection.id} FOR UPDATE`;
+        await lockPair(tx, currentUser.id, rival.id);
 
+        const friends = await tx.connection.count({
+          where: { id: connection.id, status: 'ACCEPTED' },
+        });
         const open = await openMetrics(tx, currentUser.id, rival.id);
-        if (open.includes(metric)) return null;
+        if (friends === 0 || open.includes(metric)) return null;
 
         return tx.challenge.create({
           data: {
@@ -2844,6 +2869,8 @@ app.get('/api/friends/search', authenticateToken, async (req, res) => {
     const users = await prisma.user.findMany({
       where: {
         id: { not: userId },
+        blocks_made: { none: { blocked_id: userId } },
+        blocks_received: { none: { blocker_id: userId } },
         OR: [
           {
             username: {
@@ -2945,62 +2972,66 @@ app.post(
         });
       }
 
-      const existingConnection = await prisma.connection.findFirst({
-        where: {
-          OR: [
-            { user_a_id: userId, user_b_id: targetUserId },
-            { user_a_id: targetUserId, user_b_id: userId },
-          ],
-        },
-      });
+      const { status, error, request } = await prisma.$transaction(
+        async (tx) => {
+          await lockPair(tx, userId, targetUserId);
 
-      if (existingConnection) {
-        if (existingConnection.status === 'ACCEPTED') {
-          return res.status(409).json({
-            error: 'You are already connected',
+          // The same answer as above, so nobody learns that they are blocked.
+          if (await isBlocked(tx, userId, targetUserId)) {
+            return { status: 404, error: 'User not found' };
+          }
+
+          const existing = await tx.connection.findFirst({
+            where: friendshipOf(userId, targetUserId),
           });
-        }
 
-        if (existingConnection.user_a_id === userId) {
-          return res.status(409).json({
-            error: 'Friend request already sent',
-          });
-        }
+          if (existing?.status === 'ACCEPTED') {
+            return { status: 409, error: 'You are already connected' };
+          }
 
-        if (existingConnection.status === 'PENDING') {
-          return res.status(409).json({
-            error: 'This user has already sent you a friend request',
-          });
-        }
-      }
+          if (existing?.user_a_id === userId) {
+            return { status: 409, error: 'Friend request already sent' };
+          }
 
-      // Someone who ignored a request can still add that person later: the
-      // old request is reused in the other direction.
-      const request = await prisma.connection.upsert({
-        where: { id: existingConnection?.id ?? '' },
-        update: {
-          user_a_id: userId,
-          user_b_id: targetUserId,
-          status: 'PENDING',
-        },
-        create: {
-          user_a_id: userId,
-          user_b_id: targetUserId,
-          status: 'PENDING',
-        },
-        select: {
-          id: true,
-          status: true,
-          user_a: { select: { username: true, name: true } },
-          user_b: {
-            select: {
-              username: true,
-              unique_id: true,
-              name: true,
-            },
-          },
-        },
-      });
+          if (existing?.status === 'PENDING') {
+            return {
+              status: 409,
+              error: 'This user has already sent you a friend request',
+            };
+          }
+
+          const request = {
+            user_a_id: userId,
+            user_b_id: targetUserId,
+            status: 'PENDING',
+          };
+
+          // Someone who ignored a request can still add that person later: the
+          // old request is reused in the other direction.
+          return {
+            status: 201,
+            request: await tx.connection.upsert({
+              where: { id: existing?.id ?? '' },
+              update: request,
+              create: request,
+              select: {
+                id: true,
+                status: true,
+                user_a: { select: { username: true, name: true } },
+                user_b: {
+                  select: {
+                    username: true,
+                    unique_id: true,
+                    name: true,
+                  },
+                },
+              },
+            }),
+          };
+        }
+      );
+
+      if (!request) return res.status(status).json({ error });
 
       notify(targetUserId, {
         title: 'New friend request',
@@ -3151,6 +3182,143 @@ app.patch(
     }
   }
 );
+
+/** Finds another user by ANODOS ID, or answers that there is nobody. */
+async function findPerson(req: Request, res: Response, uniqueId: unknown) {
+  const person =
+    typeof uniqueId === 'string'
+      ? await prisma.user.findUnique({
+          where: { unique_id: uniqueId },
+          select: { id: true, unique_id: true, username: true, name: true },
+        })
+      : null;
+
+  if (!person || person.id === (req as AuthenticatedRequest).authUserId) {
+    res.status(404).json({ error: 'User not found' });
+    return null;
+  }
+
+  return person;
+}
+
+// REMOVE A FRIEND
+app.delete('/api/friends/:uniqueId', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const person = await findPerson(req, res, req.params.uniqueId);
+    if (!person) return;
+
+    if (!(await removeFriend(prisma, userId, person.id))) {
+      return res.status(404).json({ error: "You two aren't friends" });
+    }
+
+    return res.json({ message: 'Friend removed' });
+  } catch (error) {
+    console.error('Remove friend error:', error);
+
+    return res.status(500).json({ error: 'Unable to remove this friend' });
+  }
+});
+
+// PEOPLE THE USER HAS BLOCKED
+app.get('/api/blocks', authenticateToken, async (req, res) => {
+  try {
+    const blocks = await prisma.block.findMany({
+      where: { blocker_id: (req as AuthenticatedRequest).authUserId! },
+      select: {
+        blocked: { select: { unique_id: true, username: true, name: true } },
+      },
+      orderBy: { created_at: 'desc' },
+    });
+
+    return res.json({ blocked: blocks.map(({ blocked }) => blocked) });
+  } catch (error) {
+    console.error('Blocked people error:', error);
+
+    return res.status(500).json({ error: 'Unable to load blocked people' });
+  }
+});
+
+app.post('/api/blocks', authenticateToken, async (req, res) => {
+  try {
+    const userId = (req as AuthenticatedRequest).authUserId!;
+    const person = await findPerson(req, res, req.body.unique_id);
+    if (!person) return;
+
+    await blockUser(prisma, userId, person.id);
+
+    return res.status(201).json({ message: 'Blocked' });
+  } catch (error) {
+    console.error('Block error:', error);
+
+    return res.status(500).json({ error: 'Unable to block this person' });
+  }
+});
+
+app.delete('/api/blocks/:uniqueId', authenticateToken, async (req, res) => {
+  try {
+    await prisma.block.deleteMany({
+      where: {
+        blocker_id: (req as AuthenticatedRequest).authUserId!,
+        blocked: { unique_id: String(req.params.uniqueId) },
+      },
+    });
+
+    return res.json({ message: 'Unblocked' });
+  } catch (error) {
+    console.error('Unblock error:', error);
+
+    return res.status(500).json({ error: 'Unable to unblock this person' });
+  }
+});
+
+// REPORT SOMEONE
+app.post('/api/reports', authenticateToken, reportLimiter, async (req, res) => {
+  try {
+    const { unique_id, reason } = req.body;
+    const details =
+      typeof req.body.details === 'string' ? req.body.details.trim() : '';
+
+    if (!Object.keys(REPORT_REASONS).includes(reason)) {
+      return res.status(400).json({ error: 'Choose a reason' });
+    }
+
+    if (reason === 'OTHER' && !details) {
+      return res.status(400).json({ error: 'Tell us what is wrong' });
+    }
+
+    if (details.length > MAX_REPORT_LENGTH) {
+      return res.status(400).json({
+        error: `Use at most ${MAX_REPORT_LENGTH} characters`,
+      });
+    }
+
+    const person = await findPerson(req, res, unique_id);
+    if (!person) return;
+
+    const { reporter, ...report } = await prisma.report.create({
+      data: {
+        reporter_id: (req as AuthenticatedRequest).authUserId!,
+        reported_id: person.id,
+        reason,
+        details: details || null,
+      },
+      include: {
+        reporter: { select: { unique_id: true, username: true, name: true } },
+      },
+    });
+
+    emailReport(report, reporter, person).catch((error) =>
+      console.error(`Report ${report.id} is saved but not emailed:`, error)
+    );
+
+    return res.status(201).json({ message: 'Report sent' });
+  } catch (error) {
+    console.error('Report error:', error);
+
+    return res.status(500).json({ error: 'Unable to send the report' });
+  }
+});
 
 // GET ACCEPTED FRIENDS
 app.get('/api/friends', authenticateToken, async (req, res) => {

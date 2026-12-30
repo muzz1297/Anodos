@@ -32,6 +32,9 @@ import ChangePasswordScreen from '../screens/settings/ChangePasswordScreen';
 import ActiveSessionsScreen from '../screens/settings/ActiveSessionsScreen';
 import DeleteAccountScreen from '../screens/settings/DeleteAccountScreen';
 import RestDaysScreen from '../screens/settings/RestDaysScreen';
+import BlockedScreen from '../screens/settings/BlockedScreen';
+import PersonScreen from '../screens/friends/PersonScreen';
+import ReportScreen from '../screens/friends/ReportScreen';
 import HelpScreen from '../screens/settings/HelpScreen';
 import AboutScreen from '../screens/settings/AboutScreen';
 import TermsScreen from '../screens/auth/TermsScreen';
@@ -55,6 +58,12 @@ export type Rival = {
   competeAccess: CompeteAccess | null;
 };
 
+export type Person = {
+  unique_id: string;
+  username: string;
+  name: string | null;
+};
+
 export type RootStackParamList = {
   Welcome: undefined;
   Login: { email: string; notice: string } | undefined;
@@ -73,6 +82,9 @@ export type RootStackParamList = {
   DeleteAccount: undefined;
   RestDays: undefined;
   Help: undefined;
+  Blocked: undefined;
+  Person: { person: Person; isFriend: boolean };
+  Report: { person: Person };
   About: undefined;
   Terms: undefined;
   PRBattles: { rival: Rival } | undefined;
@@ -238,6 +250,9 @@ export default function RootNavigator() {
         <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
         <Stack.Screen name="RestDays" component={RestDaysScreen} />
         <Stack.Screen name="Help" component={HelpScreen} />
+        <Stack.Screen name="Blocked" component={BlockedScreen} />
+        <Stack.Screen name="Person" component={PersonScreen} />
+        <Stack.Screen name="Report" component={ReportScreen} />
         <Stack.Screen name="About" component={AboutScreen} />
         <Stack.Screen name="Terms" component={TermsScreen} />
         <Stack.Screen name="RivalProfile" component={RivalProfileScreen} />

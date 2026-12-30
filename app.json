@@ -11,7 +11,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ANODOS uses on-device camera processing to count push-ups and pull-ups. Video is never saved or uploaded."
+          "cameraPermission": "ANODOS uses on-device camera processing to count push-ups and pull-ups. Video is never saved or uploaded.",
+          "recordAudioAndroid": false
         }
       ],
       [
@@ -29,8 +30,7 @@
     ],
     "android": {
       "permissions": [
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.CAMERA"
       ],
       "package": "com.anonymous.anodos"
     },

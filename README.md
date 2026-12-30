@@ -133,6 +133,20 @@ in the Play Console.
 The text is in `server/src/lib/privacyPage.ts`. Update it whenever the app starts to
 collect, share or keep something new, such as the camera for rep counting.
 
+### 8. Reports
+
+When someone reports a user, the report is saved in the `Report` table and emailed
+to `SUPPORT_EMAIL`. Google Play expects you to act on reports, so read them. The
+email contains the ANODOS ID of the reported person. To delete their account, run
+this in `server/`:
+
+```
+npm run remove-user -- ANODOS-1234ABCD            # shows who it is
+npm run remove-user -- ANODOS-1234ABCD --delete   # deletes them for good
+```
+
+It can't be undone, and it uses the database and photo storage in `server/.env`.
+
 ## Tests
 
 ```
@@ -162,7 +176,7 @@ Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 - History and personal records
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
   break it, and the other days are their weekly goal
-- Friend search and requests
+- Friend search and requests, and removing, blocking and reporting people
 - A 30-day Compete trial per account, then a subscription through Google Play
 - PR battles and consistency battles between two friends who both have Compete,
   and a leaderboard of everyone in your circle who has it
