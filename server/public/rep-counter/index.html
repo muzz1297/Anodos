@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ANODOS rep counter</title>
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.mjs"></script>
+</head>
+<body data-step="intro">
+
+<main class="intro">
+  <h1>COUNT <span class="exercise"></span></h1>
+  <ol class="tips"></ol>
+  <p class="small">The video stays on your phone. It is never saved or sent anywhere.</p>
+  <p class="small" id="loading" role="status">Getting the counter ready. The first time, this downloads about 10 MB.</p>
+  <button class="primary" id="start" disabled>START CAMERA</button>
+</main>
+
+<main class="counting">
+  <div class="picture">
+    <video id="video" playsinline muted></video>
+    <canvas id="lines"></canvas>
+    <output id="reps" aria-live="polite">0</output>
+  </div>
+  <p id="status" role="status"></p>
+  <div class="row">
+    <button id="flip">FLIP CAMERA</button>
+    <button class="primary" id="finish">FINISH</button>
+  </div>
+</main>
+
+<main class="result">
+  <h1 class="exercise"></h1>
+  <div class="row">
+    <button id="less" aria-label="One less">−</button>
+    <output id="total" aria-live="polite">0</output>
+    <button id="more" aria-label="One more">+</button>
+  </div>
+  <p class="small" id="note"></p>
+  <button class="primary" id="use">USE THIS NUMBER</button>
+  <button id="again">COUNT AGAIN</button>
+</main>
+
+<main class="error">
+  <h1>THAT DIDN'T WORK</h1>
+  <p id="problem" role="alert"></p>
+  <button class="primary" id="retry">TRY AGAIN</button>
+</main>
+
+</body>
+</html>

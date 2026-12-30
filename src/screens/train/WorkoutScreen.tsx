@@ -340,7 +340,7 @@ useEffect(() => {
                   <Text style={styles.exerciseName}>{exercise.name}</Text>
                   <Text style={styles.exerciseMuscle}>
                     {exercise.muscleGroup.toUpperCase()}
-                    {exercise.supportsCamera ? '  •  CAMERA-READY' : ''}
+                    {exercise.supportsCamera ? '  •  CAMERA COUNTS REPS' : ''}
                   </Text>
                 </View>
 
@@ -359,6 +359,9 @@ useEffect(() => {
                 </Text>
                 {!exercise.isBodyweight && (
                   <Text style={[styles.setHeaderText, styles.setInputColumn]}>REPS</Text>
+                )}
+                {exercise.supportsCamera && (
+                  <Text style={[styles.setHeaderText, styles.cameraColumn]}>COUNT</Text>
                 )}
                 <Text style={[styles.setHeaderText, styles.doneColumn]}>DONE</Text>
               </View>
@@ -396,6 +399,22 @@ useEffect(() => {
                     keyboardType="number-pad"
                     style={[styles.setInput, styles.setInputColumn]}
                   />
+
+                  {exercise.supportsCamera && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Count set ${workoutSet.setNumber} with the camera`}
+                      style={[styles.doneButton, styles.cameraColumn]}
+                      onPress={() =>
+                        navigation.navigate('RepCounter', {
+                          exerciseId: exercise.exerciseId,
+                          setId: workoutSet.id,
+                        })
+                      }
+                    >
+                      <Text style={styles.cameraButtonText}>CAMERA</Text>
+                    </TouchableOpacity>
+                  )}
 
                   <TouchableOpacity
                     style={[
@@ -776,6 +795,18 @@ const styles = StyleSheet.create({
     width: 48,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  cameraColumn: {
+    width: 72,
+    marginRight: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cameraButtonText: {
+    color: colors.ember,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 1,
   },
   setRow: {
     flexDirection: 'row',

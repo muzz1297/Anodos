@@ -136,7 +136,7 @@ in the Play Console.
 3. Answer the Data safety form in the Play Console the same way.
 
 The text is in `server/src/lib/privacyPage.ts`. Update it whenever the app starts to
-collect, share or keep something new, such as the camera for rep counting.
+collect, share or keep something new.
 
 ### 8. Reports
 
@@ -151,6 +151,22 @@ npm run remove-user -- ANODOS-1234ABCD --delete   # deletes them for good
 ```
 
 It can't be undone, and it uses the database and photo storage in `server/.env`.
+
+### 9. Camera rep counting
+
+The camera screen is a page that the backend serves at `/rep-counter/`, shown inside
+the app. The body tracking in it is Google's
+[MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker)
+(Apache 2.0). It runs on the phone, and the page's security headers stop it from
+sending anything to other servers, including MediaPipe's own usage statistics.
+
+- Phones only allow the camera on an `https` address, so it doesn't work with a
+  backend on your own computer. In a browser on that computer,
+  `http://localhost:8080/rep-counter/?exercise=push-ups` does work.
+- A phone downloads about 10 MB the first time and then keeps it.
+- The rules for what counts are in `server/public/rep-counter/counter.mjs`. They are
+  tested with movements from real videos, including exercises that must not count.
+  It looks for one person, so nobody else should be in the picture.
 
 ## Tests
 
@@ -204,6 +220,8 @@ before switching to a build from Expo, or back.
 - Deleting the account and all its data, in the app or on a web page
 - A privacy policy, and help with the most common questions
 - Workout logging that survives restarts and being offline
+- Counting push-ups and pull-ups with the camera, see
+  [Camera rep counting](#9-camera-rep-counting)
 - History and personal records
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
   break it, and the other days are their weekly goal
@@ -219,9 +237,6 @@ before switching to a build from Expo, or back.
   14 or 30 days. They start the day after they are accepted, and workouts uploaded
   up to one day after the end still count
 
-## Not built yet
+## For development
 
-- Camera rep counting
-
-For development, `COMPETE_TEST_MODE=true` on the backend unlocks Compete for
-everyone.
+`COMPETE_TEST_MODE=true` on the backend unlocks Compete for everyone.

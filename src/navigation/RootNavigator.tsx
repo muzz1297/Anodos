@@ -24,6 +24,7 @@ import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
 import MainTabsScreen from '../screens/train/MainTabsScreen';
 import WorkoutScreen from '../screens/train/WorkoutScreen';
+import RepCounterScreen from '../screens/train/RepCounterScreen';
 import PersonalRecordsScreen from '../screens/train/PersonalRecordsScreen';
 import WorkoutDetailsScreen from '../screens/train/WorkoutDetailsScreen';
 import WorkoutHistoryScreen from '../screens/train/WorkoutHistoryScreen';
@@ -73,6 +74,7 @@ export type RootStackParamList = {
   /** A new object each time, so opening it again also refreshes. */
   MainTabs: { tab: 'FRIENDS' } | undefined;
   Workout: undefined;
+  RepCounter: { exerciseId: string; setId: string };
   PersonalRecords: undefined;
   WorkoutDetails: { workout: any };
   WorkoutHistory: undefined;
@@ -241,6 +243,7 @@ export default function RootNavigator() {
           options={{ gestureEnabled: false }}
         />
         <Stack.Screen name="Workout" component={WorkoutScreen} />
+        <Stack.Screen name="RepCounter" component={RepCounterScreen} />
         <Stack.Screen name="PersonalRecords" component={PersonalRecordsScreen} />
         <Stack.Screen name="WorkoutDetails" component={WorkoutDetailsScreen} />
         <Stack.Screen name="WorkoutHistory" component={WorkoutHistoryScreen} />

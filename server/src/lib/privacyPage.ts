@@ -33,7 +33,8 @@ data, write to ${contact}.</p>
 <h2>In short</h2>
 <ul>
   <li>We use your data to run the app. We don't sell it, and there is no advertising in the app.</li>
-  <li>The app doesn't use your location, contacts, camera or microphone.</li>
+  <li>The app doesn't use your location, contacts or microphone. It uses the camera only while you have it
+  count your push-ups or pull-ups, and that video never leaves your phone.</li>
   <li>You can delete your account and its data at any time.</li>
 </ul>
 
@@ -44,7 +45,7 @@ data, write to ${contact}.</p>
   <li><strong>Your profile:</strong> training experience, goals, rest days and units, and a photo if you
   add one.</li>
   <li><strong>Your training:</strong> workouts with their times, exercises, sets, weights and reps, and the
-  personal records in them.</li>
+  personal records in them. If the camera counted your reps, we store the number it counted.</li>
   <li><strong>Friends and competition:</strong> friend requests, friendships and challenges, and who you
   have blocked.</li>
   <li><strong>Reports:</strong> if you report someone, who you reported and what you wrote. The person isn't
@@ -60,6 +61,11 @@ data, write to ${contact}.</p>
 <p>We use all this to show you your training, to run the features you use with friends, to send the
 notifications and emails you ask for, to handle subscriptions, and to keep accounts safe.</p>
 <p>A workout that isn't uploaded yet is stored on your phone only.</p>
+
+<h2>The camera</h2>
+<p>You can let the camera count your push-ups and pull-ups. The app asks for permission the first time. Your
+phone itself looks for the position of your arms and body in the picture. The video and those positions are not
+saved, and they are not sent to us or anyone else. Without the camera, you can type in your reps yourself.</p>
 
 <h2>What other users see</h2>
 <ul>
