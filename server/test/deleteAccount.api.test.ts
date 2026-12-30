@@ -85,17 +85,29 @@ describeApi('Account deletion', () => {
     await challenge(friend.user.id, me.user.id);
     await challenge(friend.user.id, other.user.id);
 
-    // Every table with a user in it, so a new one can't be forgotten.
+    await prisma.block.create({
+      data: { blocker_id: me.user.id, blocked_id: other.user.id },
+    });
+    await prisma.report.create({
+      data: {
+        reporter_id: other.user.id,
+        reported_id: me.user.id,
+        reason: 'NAME',
+      },
+    });
+
+    // Every column that points to a user, so a new table can't be forgotten.
     const columns = await prisma.$queryRaw<{ t: string; c: string }[]>`
-      select table_name as t, column_name as c from information_schema.columns
-      where table_schema = 'public' and (column_name in
-        ('user_id', 'user_a_id', 'user_b_id', 'creator_id', 'opponent_id')
-        or (table_name = 'User' and column_name = 'id'))`;
+      select k.conrelid::regclass::text as t, a.attname as c
+      from pg_constraint k
+      join pg_attribute a on a.attrelid = k.conrelid and a.attnum = any(k.conkey)
+      where k.contype = 'f' and k.confrelid = '"User"'::regclass
+      union select '"User"', 'id'`;
     const rows = async (id: string) => {
       let total = 0;
       for (const { t, c } of columns) {
         const [{ n }] = await prisma.$queryRawUnsafe<{ n: number }[]>(
-          `select count(*)::int as n from "${t}" where "${c}" = $1`,
+          `select count(*)::int as n from ${t} where "${c}" = $1`,
           id
         );
         total += n;

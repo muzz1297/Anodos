@@ -45,7 +45,10 @@ data, write to ${contact}.</p>
   add one.</li>
   <li><strong>Your training:</strong> workouts with their times, exercises, sets, weights and reps, and the
   personal records in them.</li>
-  <li><strong>Friends and competition:</strong> friend requests, friendships and challenges.</li>
+  <li><strong>Friends and competition:</strong> friend requests, friendships and challenges, and who you
+  have blocked.</li>
+  <li><strong>Reports:</strong> if you report someone, who you reported and what you wrote. The person isn't
+  told who reported them.</li>
   <li><strong>Your phone:</strong> its name or model, whether it runs Android or iOS, and when you logged in
   and last used the app on it. You see this list under Settings &gt; Privacy &amp; Security. If you allow
   notifications, we also store the address they are sent to.</li>
@@ -99,7 +102,7 @@ protected storage. You can log out any phone under Settings &gt; Privacy &amp; S
 immediately and covers everything listed above, except:</p>
 <ul>
   <li>Google and RevenueCat keep records of purchases. RevenueCat also keeps the random account number.</li>
-  <li>Emails and notifications that were already sent, and server logs, stay with the services above until
+  <li>Emails and notifications that were already sent, including reports emailed to us, and server logs, stay with the services above until
   they delete them.</li>
 </ul>
 ${backupNote()}
@@ -107,6 +110,8 @@ ${backupNote()}
 <h2>Your choices</h2>
 <ul>
   <li>Change your profile and photo in the app, under Settings &gt; Edit Profile and on your profile.</li>
+  <li>Remove or block someone: tap ••• next to their name. Someone you block can't find you, contact you
+  or see your training.</li>
   <li>Turn activity sharing and notifications on or off in Settings.</li>
   <li>Delete your account under Settings &gt; Delete Account, or
   <a href="/delete-account">on this website</a>.</li>

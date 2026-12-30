@@ -44,6 +44,41 @@ model User {
   rest_day_plans              RestDayPlan[]
   challenges_created          Challenge[]      @relation("ChallengeCreator")
   challenges_received         Challenge[]      @relation("ChallengeOpponent")
+  blocks_made                 Block[]          @relation("Blocker")
+  blocks_received             Block[]          @relation("Blocked")
+  reports_made                Report[]         @relation("Reporter")
+  reports_received            Report[]         @relation("Reported")
+}
+
+// While it exists, neither of the two can find or contact the other.
+model Block {
+  id         String   @id @default(uuid())
+  blocker_id String
+  blocked_id String
+  created_at DateTime @default(now())
+
+  blocker User @relation("Blocker", fields: [blocker_id], references: [id], onDelete: Cascade)
+  blocked User @relation("Blocked", fields: [blocked_id], references: [id], onDelete: Cascade)
+
+  @@unique([blocker_id, blocked_id])
+  @@index([blocked_id])
+}
+
+// Also emailed to SUPPORT_EMAIL.
+model Report {
+  id          String   @id @default(uuid())
+  reporter_id String
+  reported_id String
+  // See lib/reports.ts
+  reason      String
+  details     String?
+  created_at  DateTime @default(now())
+
+  reporter User @relation("Reporter", fields: [reporter_id], references: [id], onDelete: Cascade)
+  reported User @relation("Reported", fields: [reported_id], references: [id], onDelete: Cascade)
+
+  @@index([reporter_id])
+  @@index([reported_id])
 }
 
 // A contest between two friends. The scores are always counted from their

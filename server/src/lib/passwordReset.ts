@@ -1,5 +1,5 @@
 import { createHmac, randomInt } from 'crypto';
-import { Resend } from 'resend';
+import { printsEmails, sendEmail } from './email';
 
 export const RESET_CODE_MINUTES = 30;
 
@@ -18,15 +18,6 @@ export const hashResetCode = (code: string, secret: string) =>
     // Accept it however it was typed: "abcd-2345" is ABCD2345.
     .update(`password-reset:${code.toUpperCase().replace(/[^A-Z0-9]/g, '')}`)
     .digest('hex');
-
-// Development only: prints the code instead of sending an email.
-const printsCodes = () =>
-  process.env.NODE_ENV !== 'production' &&
-  process.env.EMAIL_TO_CONSOLE === 'true';
-
-export const canSendEmail = () =>
-  printsCodes() ||
-  Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
 
 const EMAILS = {
   reset: {
@@ -51,13 +42,12 @@ export async function sendResetCode(
   const { name, use, result, otherwise } = EMAILS[purpose];
   const readable = `${code.slice(0, 4)}-${code.slice(4)}`;
 
-  if (printsCodes()) {
+  if (printsEmails()) {
     console.log(`ANODOS ${name} for ${email}: ${readable}`);
     return;
   }
 
-  const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send({
-    from: process.env.EMAIL_FROM!,
+  await sendEmail({
     to: email,
     subject: `Your ANODOS ${name}`,
     text: [
@@ -68,6 +58,4 @@ export async function sendResetCode(
       `If you didn't ask for this, you can ignore this email. ${otherwise} Never share this code with anyone.`,
     ].join('\n'),
   });
-
-  if (error) throw new Error(`Resend: ${error.message}`);
 }
