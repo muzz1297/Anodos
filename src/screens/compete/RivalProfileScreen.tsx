@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
+import { PersonMenuButton } from '../../components/PersonMenuButton';
 import { rivalryState } from '../../lib/compete';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 
@@ -59,7 +60,7 @@ export default function RivalProfileScreen() {
             <Text style={styles.headerSubtitle}>YOUR COMPETITION</Text>
           </View>
 
-          <View style={styles.headerSpacer} />
+          <PersonMenuButton person={friend} isFriend />
         </View>
 
         {/* PROFILE CARD */}
@@ -325,9 +326,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 1.2,
     marginTop: 5,
-  },
-  headerSpacer: {
-    width: 43,
   },
   profileCard: {
     backgroundColor: C.surface,

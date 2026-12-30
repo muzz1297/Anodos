@@ -280,6 +280,15 @@ setWorkoutUnit(unit);
             <View style={styles.separator} />
 
             <SettingRow
+              icon="🚫"
+              title="Blocked People"
+              subtitle="See or unblock them"
+              onPress={() => navigation.navigate('Blocked')}
+            />
+
+            <View style={styles.separator} />
+
+            <SettingRow
               icon="🌐"
               title={
                 loggingOutAll

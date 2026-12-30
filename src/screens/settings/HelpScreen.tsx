@@ -37,6 +37,11 @@ const QUESTIONS = [
       "Open FRIENDS and search for their username or ANODOS ID. They have to accept your request. Your own ANODOS ID is on your profile.",
   },
   {
+    question: 'How do I remove, block or report someone?',
+    answer:
+      "Tap ••• next to their name in FRIENDS. They won't get a message about it. You can unblock people under Settings > Blocked People.",
+  },
+  {
     question: "Why can't I battle a friend?",
     answer:
       'Both of you need COMPETE. Everyone gets one free month, which starts from the COMPETE tab.',

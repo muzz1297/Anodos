@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { PersonMenuButton } from '../../components/PersonMenuButton';
 import { apiRequest } from '../../lib/api';
 import { registerForNotifications } from '../../services/notificationService';
 import {
@@ -383,6 +384,8 @@ const sendFriendRequest = async (targetUserId: string) => {
                   IGNORE
                 </Text>
               </TouchableOpacity>
+
+              <PersonMenuButton person={request.user_a} />
             </View>
           ))
         )}
@@ -598,6 +601,8 @@ if (activePage === 'circle') {
               }}>
                 FRIEND
               </Text>
+
+              <PersonMenuButton person={item.friend} isFriend />
             </View>
           ))
         )}
@@ -754,6 +759,11 @@ if (activePage === 'circle') {
         Pending
       </Text>
     )}
+
+    <PersonMenuButton
+      person={user}
+      isFriend={user.relationship === 'FRIENDS'}
+    />
   </View>
 ))}
 
@@ -869,6 +879,8 @@ if (activePage === 'circle') {
         IGNORE
       </Text>
     </TouchableOpacity>
+
+    <PersonMenuButton person={request.user_a} />
   </View>
 ))}
 
@@ -1113,6 +1125,8 @@ marginRight: 11,
         FRIEND
       </Text>
     </View>
+
+    <PersonMenuButton person={item.friend} isFriend />
   </View>
 ))
   )}
