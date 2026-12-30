@@ -1,7 +1,7 @@
 # Phone checklist
 
-So far the app has only been tested in a browser and with automated tests. This
-list covers what can only be checked on real phones.
+So far the app has only been tested in a browser and with automated tests, and
+opened in an emulator. This list covers what can only be checked on real phones.
 
 You need two Android phones with one account each, called **A** and **B** below.
 At least one should have Android 13 or newer, because older versions don't ask
@@ -17,7 +17,8 @@ version, and take a screenshot.
 - [ ] Put the backend online at an `https` address, with everything in
       `server/.env.example` filled in, and run `npx prisma db push` and
       `npm run seed` on its database.
-- [ ] Give the build that address (README, "Builds for a phone").
+- [ ] Give the build that address (README, "Automatic checks" or "Builds for a
+      phone").
 - [ ] Set up Firebase (README, "Push notifications").
 - [ ] Set up Resend for password reset emails, and the `profile-photos` bucket in
       Supabase.
@@ -26,8 +27,9 @@ version, and take a screenshot.
 - [ ] Set up subscriptions (README, "Subscriptions"). In the Play Console, add the
       Google accounts of both phones as license testers, so that buying costs
       nothing. Only section 6 needs this, so it can wait.
-- [ ] Build with `npx eas-cli build --platform android --profile preview` and
-      install the APK on both phones.
+- [ ] Install the app on both phones. Either download it from GitHub (README,
+      "Automatic checks") or build it with
+      `npx eas-cli build --platform android --profile preview`.
 
 ## 1. Account
 

@@ -166,6 +166,32 @@ npm test
 
 Type checks: `npx tsc --noEmit` in the root, `npm run typecheck` in `server/`.
 
+### Automatic checks
+
+GitHub runs all of this on every pull request and on main. It also builds the
+Android app and opens it in an emulator, to check that it starts. The results are at
+the bottom of the pull request and under **Actions**.
+
+To get the app onto a phone, open a finished run under Actions while logged in to
+GitHub, download `anodos-apk`, unzip it and install `app-release.apk`. Android first
+asks whether to allow apps from this source.
+
+The app needs to know where your backend is. Set its address once, under Settings >
+Secrets and variables > Actions > Variables, or with this command, and then start a
+new run:
+
+```
+gh variable set EXPO_PUBLIC_API_URL --body https://your-backend.example
+```
+
+`EXPO_PUBLIC_REVENUECAT_ANDROID_KEY` works the same way. Without the address the app
+opens, but nobody can log in. The repository is public, so anyone with a GitHub
+account can download these builds.
+
+These builds are for testing. They are signed with a key that is in this repository,
+so the Play Store doesn't accept them, and Android asks you to uninstall the app
+before switching to a build from Expo, or back.
+
 ## What works
 
 - Accounts, device sessions, password change and reset, profile and
