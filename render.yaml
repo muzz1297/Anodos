@@ -1,0 +1,47 @@
+# Puts the backend online on Render. See docs/going-online.md.
+services:
+  - type: web
+    name: anodos-backend
+    runtime: node
+    # Use the same place for the Supabase project. Can't be changed later.
+    region: singapore
+    # The smallest plan that never sleeps.
+    plan: 0.5c-512mb
+    rootDir: server
+    buildCommand: npm ci --include=dev && npm run build
+    # Updates the tables and the exercise list. If this fails, for example because
+    # a change would delete data, the old version stays online.
+    preDeployCommand: DIRECT_URL="${DIRECT_URL:-$DATABASE_URL}" npm run db:update
+    startCommand: node dist/index.js
+    healthCheckPath: /health
+    # Goes online after a merge into main, once all checks on GitHub have passed.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - server/**
+        - render.yaml
+    # Render asks for everything marked "sync: false" during the setup. The values
+    # for emails and subscriptions are added later, see docs/going-online.md.
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Cloudflare and two machines of Render are in front of the server. Checked
+      # by "npm run check-online".
+      - key: TRUST_PROXY
+        value: "3"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: REVENUECAT_WEBHOOK_AUTH
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: OPERATOR_NAME
+        sync: false

@@ -14,16 +14,12 @@ version, and take a screenshot.
 
 - [ ] Choose the final package name (now `com.anonymous.anodos`). It can't change
       once the app is in the Play Store, and Firebase depends on it.
-- [ ] Put the backend online at an `https` address, with everything in
-      `server/.env.example` filled in, and run `npx prisma db push` and
-      `npm run seed` on its database.
-- [ ] Give the build that address (README, "Automatic checks" or "Builds for a
+- [ ] [Put the backend online](going-online.md), including the check at the end.
+- [ ] Give the build its address (README, "Automatic checks" or "Builds for a
       phone").
 - [ ] Set up Firebase (README, "Push notifications").
-- [ ] Set up Resend for password reset emails, and the `profile-photos` bucket in
-      Supabase.
-- [ ] Set `SUPPORT_EMAIL` and `OPERATOR_NAME`, then read `/privacy` on your
-      backend's address (README, "Privacy policy and support").
+- [ ] Read `/privacy` on your backend's address (README, "Privacy policy and
+      support").
 - [ ] Set up subscriptions (README, "Subscriptions"). In the Play Console, add the
       Google accounts of both phones as license testers, so that buying costs
       nothing. Only section 6 needs this, so it can wait.

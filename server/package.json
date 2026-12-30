@@ -8,6 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --require ts-node/register --test test/*.test.ts",
     "seed": "ts-node src/seed-exercises.ts",
+    "db:update": "prisma db push --skip-generate && ts-node src/protectTables.ts && npm run seed",
+    "check-online": "ts-node src/checkOnline.ts",
     "seed:demo": "ts-node src/seed.ts",
     "remove-user": "ts-node src/removeUser.ts"
   },
