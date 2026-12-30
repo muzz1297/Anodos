@@ -82,6 +82,11 @@ version, and take a screenshot.
 - [ ] **3.9** Log out on B and send B a third challenge. B gets no notification.
       Log in again on B.
 
+- [ ] **3.10** On A, tap ••• next to B in FRIENDS and choose REPORT. The report
+      arrives at your support address.
+- [ ] **3.11** Block someone who isn't B, for example a third account. Neither of you
+      finds the other in the search. Unblock them under Settings > Blocked People.
+
 ## 4. Activity
 
 - [ ] **4.1** On A, turn on SHARE MY WORKOUTS, then finish a new workout. B sees
