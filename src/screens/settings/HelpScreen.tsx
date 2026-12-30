@@ -27,6 +27,11 @@ const QUESTIONS = [
       "It is saved on this phone and uploads by itself when you open the app with an internet connection. Don't log out or remove the app before that.",
   },
   {
+    question: 'How does the camera count my reps?',
+    answer:
+      'Add Push-Ups or Pull-Ups to a workout and tap CAMERA next to a set. Put your phone where it sees your arms and body, start with straight arms, and it beeps for every full rep. Nobody else should be in the picture. You can correct the number afterwards. The video never leaves your phone.',
+  },
+  {
     question: 'How does my streak work?',
     answer:
       'It counts the days you trained. Your rest days never break it, but missing any other day does. Choose your rest days under Settings > Rest Days.',

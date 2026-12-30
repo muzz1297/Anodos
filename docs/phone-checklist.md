@@ -59,6 +59,18 @@ version, and take a screenshot.
       calendar opens, and both choosing a date and cancelling work.
 - [ ] **2.7** Use the phone's back button or gesture on several screens. It goes
       back one screen and never loses a workout.
+- [ ] **2.8** Add Push-Ups and tap CAMERA next to the first set. The phone asks for
+      permission to use the camera. Allow it, and you see yourself.
+- [ ] **2.9** Put the phone on the floor to your side and do 10 push-ups. You hear a
+      beep for each one and the number is right. Also try it with FLIP CAMERA.
+- [ ] **2.10** Tap FINISH, correct the number with − or +, and tap USE THIS NUMBER.
+      The set has that number and is done.
+- [ ] **2.11** Do the same with Pull-Ups.
+- [ ] **2.12** Do a few push-ups that don't go down far enough. They don't count.
+- [ ] **2.13** Open the camera again and leave the phone alone for longer than its
+      screen usually stays on. The screen stays on.
+- [ ] **2.14** Take away the camera permission in the phone's settings and tap CAMERA.
+      The app explains why it needs the camera.
 
 ## 3. Friends and notifications
 

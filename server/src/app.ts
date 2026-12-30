@@ -60,6 +60,7 @@ import {
   type RestDayPlan,
 } from './lib/restDays';
 import { privacyPage } from './lib/privacyPage';
+import { repCounter } from './lib/repCounter';
 import { supabaseAdmin } from './lib/supabase';
 import { supportEmail } from './lib/webPage';
 import {
@@ -389,6 +390,9 @@ app.get('/health', async (req, res) => {
 app.get('/privacy', (_req, res) => {
   res.send(privacyPage());
 });
+
+// THE CAMERA SCREEN OF THE APP
+app.use('/rep-counter', repCounter);
 
 // WHERE USERS CAN GET HELP
 app.get('/api/support', (_req, res) => {
