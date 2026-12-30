@@ -15,10 +15,15 @@ cd server
 npm install
 cp .env.example .env     # then fill it in
 npx prisma generate
-npx prisma db push       # creates the tables
-npm run seed             # exercise library, required to log workouts
+npm run db:update        # creates the tables and the exercise library
 npm run dev
 ```
+
+Run `npm run db:update` again after every change to `prisma/schema.prisma`. It also
+stops Supabase from offering the tables on the web, which `npx prisma db push` alone
+doesn't.
+
+To put it online, follow [Putting the backend online](docs/going-online.md).
 
 `npm run seed:demo` adds two connected demo users. They have no password, so
 they are only useful for looking at data.
