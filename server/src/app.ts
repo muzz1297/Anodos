@@ -373,10 +373,12 @@ async function authenticateToken(
 }
 
 // HEALTH CHECK
-app.get('/health', async (_req, res) => {
+app.get('/health', async (req, res) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
-    res.json({ status: 'healthy', timestamp: new Date() });
+    // The visitor's own address, so that "npm run check-online" can tell whether
+    // TRUST_PROXY is right.
+    res.json({ status: 'healthy', timestamp: new Date(), ip: req.ip });
   } catch (error) {
     console.error('Health check failed:', error);
     res.status(500).json({ status: 'unhealthy' });
