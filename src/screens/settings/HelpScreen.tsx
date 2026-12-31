@@ -34,7 +34,7 @@ const QUESTIONS = [
   {
     question: 'How do I film a set?',
     answer:
-      'Tap FILM next to the set in your workout. Videos have no sound and can be up to 2 minutes long. If the set becomes a personal record, you can watch it under Personal Records, along with everything else you filmed. Videos are only on this phone. They are gone if you remove the app or change phones.',
+      'Tap FILM next to the set in your workout. The weight you enter is shown at the start of the video. Videos have no sound and can be up to 2 minutes long. If the set becomes a personal record, you can watch it under Personal Records, along with everything else you filmed. Videos are only on this phone. They are gone if you remove the app or change phones.',
   },
   {
     question: 'How does my streak work?',

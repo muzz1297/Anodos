@@ -180,6 +180,8 @@ microphone.
   personal record: the one with the same exercise, weight and reps.
 - Videos survive logging out, because they exist nowhere else, but only the account that
   filmed them sees them. Deleting the account in the app deletes them.
+- The app draws the weight over the first 3 seconds while playing. It isn't part of the
+  file, so correcting the weight in the workout also corrects the video.
 - One minute takes about 30 MB. A video can be up to 2 minutes long.
 
 Sharing them with friends is planned but not built, see

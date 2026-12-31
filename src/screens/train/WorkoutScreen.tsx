@@ -460,11 +460,13 @@ useEffect(() => {
                         setId: workoutSet.id,
                       })
                     }
-                    onWatch={() =>
+                    onWatch={() => {
+                      // The weight may have changed since filming.
+                      describeVideos(exercises, unitPreference);
                       navigation.navigate('LiftVideo', {
                         videoId: workoutSet.videoId!,
-                      })
-                    }
+                      });
+                    }}
                   />
 
                   <TouchableOpacity

@@ -70,21 +70,24 @@ export const videosIn = (exercises: ActiveExercise[]) => {
     .filter((id): id is string => id !== undefined && existing.has(id));
 };
 
-/** Call when a workout is finished: only then are weight and reps final. */
+export const weightInKg = (weight: string, unit: WeightUnit) =>
+  Number(weight) > 0 ? convertWeight(Number(weight), unit, 'kg') : null;
+
+/**
+ * Copies weight and reps from the workout. Reps only count once the set is done,
+ * so until then its video can't be taken for a record.
+ */
 export const describeVideos = (
   exercises: ActiveExercise[],
   unit: WeightUnit
 ) => {
   for (const exercise of exercises) {
     for (const set of exercise.sets) {
-      if (!set.videoId || !set.isCompleted || !(Number(set.reps) > 0)) continue;
+      if (!set.videoId) continue;
 
       useVideoStore.getState().update(set.videoId, {
-        reps: Number(set.reps),
-        weight:
-          exercise.isBodyweight || !(Number(set.weight) > 0)
-            ? null
-            : convertWeight(Number(set.weight), unit, 'kg'),
+        reps: set.isCompleted && Number(set.reps) > 0 ? Number(set.reps) : null,
+        weight: exercise.isBodyweight ? null : weightInKg(set.weight, unit),
       });
     }
   }

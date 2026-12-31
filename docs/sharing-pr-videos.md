@@ -98,7 +98,8 @@ its size limit and allow only `video/mp4` and `video/quicktime`.
 - `src/components/ActivityItem.tsx`: a play button next to the record. Load the video only
   when someone taps it, because every view costs egress and mobile data.
 - `src/components/LiftPlayer.tsx` can play an online address too, but its error message
-  is about a file on the phone.
+  is about a file on the phone. It draws the weight at the start of the video, so friends
+  see it too if the app passes it the weight of the record.
 
 ## Rules and safety
 

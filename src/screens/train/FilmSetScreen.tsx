@@ -4,6 +4,7 @@ import {
   Linking,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -14,8 +15,15 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { LiftPlayer } from '../../components/LiftPlayer';
 import { Notice } from '../../components/Notice';
+import { weightLabel } from '../../lib/lifts';
+import { cleanWeightInput } from '../../lib/units';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
-import { deleteFile, keepVideo } from '../../services/liftVideos';
+import {
+  deleteFile,
+  describeVideos,
+  keepVideo,
+  weightInKg,
+} from '../../services/liftVideos';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { colors, radii } from '../../theme';
 
@@ -33,6 +41,16 @@ export default function FilmSetScreen({ navigation, route }: Props) {
   const { exerciseId, setId } = route.params;
   const exercise = useWorkoutStore((state) =>
     state.exercises.find((item) => item.exerciseId === exerciseId)
+  );
+  const unit = useWorkoutStore((state) => state.unitPreference);
+  const updateSet = useWorkoutStore((state) => state.updateSet);
+  const set = exercise?.sets.find((item) => item.id === setId);
+  const weight = weightLabel(
+    {
+      isBodyweight: exercise?.isBodyweight ?? false,
+      weight: weightInKg(set?.weight ?? '', unit),
+    },
+    unit
   );
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
@@ -144,7 +162,8 @@ export default function FilmSetScreen({ navigation, route }: Props) {
 
     try {
       const videoId = await keepVideo(recording, exercise);
-      useWorkoutStore.getState().updateSet(exerciseId, setId, { videoId });
+      updateSet(exerciseId, setId, { videoId });
+      describeVideos(useWorkoutStore.getState().exercises, unit);
       navigation.goBack();
     } catch (error) {
       console.warn('Video not kept:', error);
@@ -186,7 +205,11 @@ export default function FilmSetScreen({ navigation, route }: Props) {
     if (recording) {
       return (
         <>
-          <LiftPlayer uri={recording} />
+          <LiftPlayer
+            uri={recording}
+            title={weight}
+            subtitle={exercise?.name ?? ''}
+          />
           <View style={styles.actions}>
             <TouchableOpacity
               style={[styles.button, styles.secondary]}
@@ -259,7 +282,31 @@ export default function FilmSetScreen({ navigation, route }: Props) {
       >
         <Text style={styles.backText}>‹ BACK TO WORKOUT</Text>
       </TouchableOpacity>
-      {exercise && <Text style={styles.title}>{exercise.name}</Text>}
+      <View style={styles.heading}>
+        <Text style={styles.title} numberOfLines={2}>
+          {exercise?.name}
+        </Text>
+        {exercise?.isBodyweight || startedAt !== null || saving ? (
+          <Text style={styles.weight}>{weight}</Text>
+        ) : (
+          <>
+            <TextInput
+              accessibilityLabel={`Weight in ${unit}`}
+              value={set?.weight}
+              onChangeText={(value) =>
+                updateSet(exerciseId, setId, {
+                  weight: cleanWeightInput(value),
+                })
+              }
+              placeholder="Weight"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="decimal-pad"
+              style={styles.weightInput}
+            />
+            <Text style={styles.weight}>{unit.toUpperCase()}</Text>
+          </>
+        )}
+      </View>
       {renderContent()}
     </SafeAreaView>
   );
@@ -284,12 +331,35 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1,
   },
+  heading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 20,
+    marginBottom: 14,
+  },
   title: {
+    flex: 1,
     color: colors.textPrimary,
     fontSize: 20,
     fontWeight: '900',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
+  },
+  weight: {
+    color: colors.ember,
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  weightInput: {
+    width: 88,
+    height: 44,
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 8,
+    color: colors.textPrimary,
+    fontSize: 16,
+    textAlign: 'center',
   },
   hint: {
     color: colors.textPrimary,

@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { LiftPlayer } from '../../components/LiftPlayer';
-import { describeLift } from '../../lib/lifts';
+import { describeLift, weightLabel } from '../../lib/lifts';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { deleteVideo, videoUri } from '../../services/liftVideos';
 import { useVideoStore } from '../../store/videoStore';
@@ -63,7 +63,11 @@ export default function LiftVideoScreen({ navigation, route }: Props) {
         <>
           <Text style={styles.title}>{video.exerciseName}</Text>
           <Text style={styles.details}>{describeLift(video, unit)}</Text>
-          <LiftPlayer uri={videoUri(video.id)} />
+          <LiftPlayer
+            uri={videoUri(video.id)}
+            title={weightLabel(video, unit)}
+            subtitle={video.exerciseName}
+          />
         </>
       )}
     </SafeAreaView>

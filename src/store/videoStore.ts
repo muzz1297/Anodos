@@ -11,8 +11,9 @@ export interface LiftVideo {
   exerciseId: string;
   exerciseName: string;
   isBodyweight: boolean;
-  /** Known once the workout is finished. In kg, and null for bodyweight. */
+  /** In kg. Null for bodyweight, or if none was entered. */
   weight: number | null;
+  /** Null until the set is marked as done. */
   reps: number | null;
   filmedAt: number;
   bytes: number;
