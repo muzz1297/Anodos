@@ -59,7 +59,8 @@ npx eas-cli build --platform android --profile preview
 Play Store builds use the `production` profile and need the same variable with
 `--environment production`.
 
-After installing it, go through the [phone checklist](docs/phone-checklist.md).
+After installing it, go through the [phone checklist](docs/phone-checklist.md). Then
+follow [Putting ANODOS in the Play Store](docs/play-store.md).
 
 ### 4. Push notifications (Android)
 
@@ -133,10 +134,11 @@ in the Play Console.
    Resend, Expo, Firebase, Google Play and RevenueCat, and it says that everything
    sent to the server is encrypted. It was written from what the code does, not by a
    lawyer.
-3. Answer the Data safety form in the Play Console the same way.
+3. Answer the Data safety form in the Play Console the same way. The
+   [Play Store guide](docs/play-store.md#5-data-safety) has the answers.
 
 The text is in `server/src/lib/privacyPage.ts`. Update it whenever the app starts to
-collect, share or keep something new.
+collect, share or keep something new, together with the answers in the guide.
 
 ### 8. Reports
 
