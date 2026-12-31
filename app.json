@@ -5,6 +5,7 @@
     "slug": "anodos",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0B0E14",
     "plugins": [
@@ -24,7 +25,14 @@
       "expo-asset",
       "expo-secure-store",
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash.png",
+          "imageWidth": 160,
+          "backgroundColor": "#0B0E14"
+        }
+      ],
       "expo-status-bar",
       "@react-native-community/datetimepicker"
     ],
@@ -32,7 +40,15 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "package": "com.anonymous.anodos"
+      "package": "com.anonymous.anodos",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon-foreground.png",
+        "monochromeImage": "./assets/images/icon-monochrome.png",
+        "backgroundColor": "#0B0E14"
+      },
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "extra": {
       "eas": {
