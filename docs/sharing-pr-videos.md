@@ -118,8 +118,8 @@ Other people in the gym may be in the picture, so remind the user of that before
 
 Change these together with the code:
 
-- **Privacy policy** (`server/src/lib/privacyPage.ts`): it says that videos never leave the
-  phone, in "In short" and in "The camera". Also change "What we collect" and "What other
+- **Privacy policy** (`server/src/lib/privacyPage.ts`): it says that videos are never sent
+  to us, in "In short" and in "The camera". Also change "What we collect" and "What other
   users see".
 - **App texts:** `FilmSetScreen`, `PersonalRecordsScreen`, `HelpScreen` and the camera text in
   `app.json` say the same.

@@ -34,7 +34,7 @@ data, write to ${contact}.</p>
 <ul>
   <li>We use your data to run the app. We don't sell it, and there is no advertising in the app.</li>
   <li>The app doesn't use your location, contacts or microphone. It uses the camera only while you have it
-  count your push-ups or pull-ups or film a set, and those videos never leave your phone.</li>
+  count your push-ups or pull-ups or film a set, and those videos are never sent to us.</li>
   <li>You can delete your account and its data at any time.</li>
 </ul>
 
@@ -66,8 +66,9 @@ notifications and emails you ask for, to handle subscriptions, and to keep accou
 <p>You can let the camera count your push-ups and pull-ups. The app asks for permission the first time. Your
 phone itself looks for the position of your arms and body in the picture. The video and those positions are not
 saved, and they are not sent to us or anyone else. Without the camera, you can type in your reps yourself.</p>
-<p>You can also film your sets. These videos have no sound. The app saves the ones you keep on your phone, and
-nowhere else, so neither we nor your friends can see them. You can delete each one in the app. Deleting your
+<p>You can also film your sets. These videos have no sound. The app saves the ones you keep on your phone and
+doesn't upload them, so neither we nor your friends can see them. On an iPhone, your own iCloud backup can
+include them if you have it turned on. You can delete each one in the app. Deleting your
 account in the app deletes all of yours on that phone, and so does removing the app. Logging out doesn't.</p>
 
 <h2>What other users see</h2>

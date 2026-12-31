@@ -12,7 +12,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ANODOS uses the camera to count your push-ups and pull-ups and to film your sets. Videos stay on this phone.",
+          "cameraPermission": "ANODOS uses the camera to count your push-ups and pull-ups and to film your sets. ANODOS doesn't upload the videos.",
           "recordAudioAndroid": false
         }
       ],

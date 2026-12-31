@@ -139,9 +139,11 @@ RevenueCat.
 | Purchase history | Optional | App functionality |
 | Other user-generated content (reports) | Optional | App functionality, security |
 | App interactions (when a phone was last used) | Required | Security |
-| Device or other IDs (address for notifications) | Optional | App functionality |
+| Device or other IDs (address for notifications, IP address) | Required | App functionality, security |
 
 - **None of it is "ephemeral":** the server stores all of it.
+- **The IP address** stops repeated login attempts, and Render may keep it in its logs.
+  Google has no separate type for it, and "Device or other IDs" fits best.
 - **The camera and the filmed sets aren't in the list.** Google leaves out data that never
   leaves the phone.
 - If the app starts to store something new, change this form and the privacy policy.

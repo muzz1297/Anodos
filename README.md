@@ -182,6 +182,9 @@ microphone.
   filmed them sees them. Deleting the account in the app deletes them.
 - The app draws the weight over the first 3 seconds while playing. It isn't part of the
   file, so correcting the weight in the workout also corrects the video.
+- Android's backups leave the videos out. On an iPhone, iCloud Backup would include them,
+  and Expo has no setting for that. Before releasing an iPhone version, either accept this
+  or exclude the `lift-videos` folder with a small native module (`isExcludedFromBackup`).
 - One minute takes about 30 MB. A video can be up to 2 minutes long.
 
 Sharing them with friends is planned but not built, see

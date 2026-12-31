@@ -185,7 +185,7 @@ export default function FilmSetScreen({ navigation, route }: Props) {
       return (
         <Notice
           title="Camera needed"
-          text="Film your set to check your form or to prove a record. The video has no sound and stays on this phone."
+          text="Film your set to check your form or to prove a record. The video has no sound, and ANODOS doesn't upload it."
           button={permission.canAskAgain ? 'CONTINUE' : 'OPEN PHONE SETTINGS'}
           onPress={() =>
             permission.canAskAgain ? requestPermission() : Linking.openSettings()
