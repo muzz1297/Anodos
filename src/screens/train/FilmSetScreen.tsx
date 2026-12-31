@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   Linking,
+  Pressable,
   StyleSheet,
   Text,
   TextInput,
@@ -62,6 +64,7 @@ export default function FilmSetScreen({ navigation, route }: Props) {
   const [seconds, setSeconds] = useState(0);
   const [recording, setRecording] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [typing, setTyping] = useState(false);
 
   // Nobody touches the phone during a set.
   useKeepAwake();
@@ -301,13 +304,33 @@ export default function FilmSetScreen({ navigation, route }: Props) {
               placeholder="Weight"
               placeholderTextColor={colors.textMuted}
               keyboardType="decimal-pad"
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
               style={styles.weightInput}
             />
             <Text style={styles.weight}>{unit.toUpperCase()}</Text>
+            {typing && (
+              <TouchableOpacity
+                style={styles.doneButton}
+                onPress={Keyboard.dismiss}
+              >
+                <Text style={styles.buttonText}>DONE</Text>
+              </TouchableOpacity>
+            )}
           </>
         )}
       </View>
-      {renderContent()}
+      <View style={styles.fill}>
+        {renderContent()}
+        {/* The iPhone's number keyboard has no key that closes it. */}
+        {typing && (
+          <Pressable
+            accessibilityLabel="Close the keyboard"
+            style={StyleSheet.absoluteFill}
+            onPress={Keyboard.dismiss}
+          />
+        )}
+      </View>
     </SafeAreaView>
   );
 }
@@ -369,6 +392,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 20,
     paddingTop: 16,
+  },
+  doneButton: {
+    height: 44,
+    justifyContent: 'center',
+    backgroundColor: colors.ember,
+    borderRadius: 8,
+    paddingHorizontal: 14,
   },
   actions: {
     flexDirection: 'row',

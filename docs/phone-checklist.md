@@ -73,7 +73,8 @@ version, and take a screenshot.
       The app explains why it needs the camera.
 - [ ] **2.15** Start music on the phone. Tap FILM next to a set, tap START FILMING and do
       the set. After STOP, the video plays without sound and the music never stopped.
-      The weight is shown large for its first 3 seconds.
+      The weight is shown large for its first 3 seconds. Also change the weight on the
+      filming screen: DONE closes the keyboard.
 - [ ] **2.16** Tap KEEP VIDEO. The set now has a PLAY button that shows the video.
 - [ ] **2.17** Film another set and press the phone's back button. It stops filming, and
       pressing it again asks before deleting the video.
