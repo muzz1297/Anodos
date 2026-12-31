@@ -57,6 +57,7 @@ export default function FilmSetScreen({ navigation, route }: Props) {
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
   const closed = useRef(false);
+  const kept = useRef(false);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -107,13 +108,16 @@ export default function FilmSetScreen({ navigation, route }: Props) {
       navigation.addListener('beforeRemove', (event) => {
         const { type } = event.data.action;
 
-        if (type !== 'GO_BACK' && type !== 'POP') return;
+        if (kept.current || (type !== 'GO_BACK' && type !== 'POP')) return;
 
         if (startedAt !== null) {
           event.preventDefault();
           camera.current?.stopRecording();
-        } else if (recording && !saving) {
+        } else if (recording) {
           event.preventDefault();
+          // Saving takes a moment, then the screen closes by itself.
+          if (saving) return;
+
           Alert.alert('Delete this video?', "You haven't kept it yet.", [
             { text: 'GO BACK', style: 'cancel' },
             {
@@ -167,6 +171,7 @@ export default function FilmSetScreen({ navigation, route }: Props) {
       const videoId = await keepVideo(recording, exercise);
       updateSet(exerciseId, setId, { videoId });
       describeVideos(useWorkoutStore.getState().exercises, unit);
+      kept.current = true;
       navigation.goBack();
     } catch (error) {
       console.warn('Video not kept:', error);
