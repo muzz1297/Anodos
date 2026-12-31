@@ -14,10 +14,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 
+import { Notice } from '../../components/Notice';
 import { API_BASE_URL } from '../../lib/api';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { useWorkoutStore } from '../../store/workoutStore';
-import { colors, radii } from '../../theme';
+import { colors } from '../../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'RepCounter'>;
 
@@ -78,7 +79,7 @@ export default function RepCounterScreen({ navigation, route }: Props) {
 
     if (!permission.granted) {
       return (
-        <Message
+        <Notice
           title="Camera needed"
           text="ANODOS counts your reps by watching you through the camera. The video stays on your phone. It is never saved or sent anywhere."
           button={permission.canAskAgain ? 'CONTINUE' : 'OPEN PHONE SETTINGS'}
@@ -93,7 +94,7 @@ export default function RepCounterScreen({ navigation, route }: Props) {
 
     if (failed || !API_BASE_URL) {
       return (
-        <Message
+        <Notice
           title="The camera counter didn't load"
           text="Check your connection and try again. You can always type in your reps yourself."
           button="TRY AGAIN"
@@ -145,21 +146,6 @@ const Loading = () => (
   </View>
 );
 
-const Message = (props: {
-  title: string;
-  text: string;
-  button: string;
-  onPress: () => void;
-}) => (
-  <View style={styles.message}>
-    <Text style={styles.title}>{props.title}</Text>
-    <Text style={styles.text}>{props.text}</Text>
-    <TouchableOpacity style={styles.button} onPress={props.onPress}>
-      <Text style={styles.buttonText}>{props.button}</Text>
-    </TouchableOpacity>
-  </View>
-);
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -185,35 +171,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.ground,
-  },
-  message: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingBottom: 60,
-    gap: 16,
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  text: {
-    color: colors.textMuted,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  button: {
-    backgroundColor: colors.ember,
-    borderRadius: radii.button,
-    paddingVertical: 16,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  buttonText: {
-    color: colors.ground,
-    fontSize: 13,
-    fontWeight: '900',
-    letterSpacing: 1,
   },
 });
