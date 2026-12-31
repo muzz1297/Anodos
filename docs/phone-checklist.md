@@ -71,6 +71,15 @@ version, and take a screenshot.
       screen usually stays on. The screen stays on.
 - [ ] **2.14** Take away the camera permission in the phone's settings and tap CAMERA.
       The app explains why it needs the camera.
+- [ ] **2.15** Start music on the phone. Tap FILM next to a set, tap START FILMING and do
+      the set. After STOP, the video plays without sound and the music never stopped.
+- [ ] **2.16** Tap KEEP VIDEO. The set now has a PLAY button that shows the video.
+- [ ] **2.17** Film another set and press the phone's back button. It stops filming, and
+      pressing it again asks before deleting the video.
+- [ ] **2.18** Finish a workout with a filmed set that beats your record. Under Personal
+      Records, that record has WATCH YOUR RECORD.
+- [ ] **2.19** Log out and in again. The video is still there. Log in with another account on
+      the same phone. It isn't there.
 
 ## 3. Friends and notifications
 

@@ -71,7 +71,8 @@ ANODOS is for people who take their training seriously, and for the friends who 
 
 TRAIN
 • Log exercises, sets, weights and reps in kg or lb
-• Let the camera count your push-ups and pull-ups. The video stays on your phone
+• Let the camera count your push-ups and pull-ups
+• Film your lifts and watch your records again. Videos stay on your phone
 • Keep logging without a connection. Workouts upload when you're back online
 • See your history and personal records
 • Build a streak around the rest days you choose
@@ -141,7 +142,8 @@ RevenueCat.
 | Device or other IDs (address for notifications) | Optional | App functionality |
 
 - **None of it is "ephemeral":** the server stores all of it.
-- **The camera isn't in the list.** Google leaves out data that never leaves the phone.
+- **The camera and the filmed sets aren't in the list.** Google leaves out data that never
+  leaves the phone.
 - If the app starts to store something new, change this form and the privacy policy.
 
 ## 6. Test and publish

@@ -170,6 +170,21 @@ sending anything to other servers, including MediaPipe's own usage statistics.
   tested with movements from real videos, including exercises that must not count.
   It looks for one person, so nobody else should be in the picture.
 
+### 10. Filming sets
+
+Every set in a workout has a FILM button. The videos are files in the app's own folder
+on the phone, and nothing is uploaded. They have no sound, so the app doesn't need the
+microphone.
+
+- `src/services/liftVideos.ts` keeps and deletes the files and finds the video of a
+  personal record: the one with the same exercise, weight and reps.
+- Videos survive logging out, because they exist nowhere else, but only the account that
+  filmed them sees them. Deleting the account in the app deletes them.
+- One minute takes about 30 MB. A video can be up to 2 minutes long.
+
+Sharing them with friends is planned but not built, see
+[Sharing PR videos with friends](docs/sharing-pr-videos.md).
+
 ## Tests
 
 ```
@@ -224,6 +239,8 @@ before switching to a build from Expo, or back.
 - Workout logging that survives restarts and being offline
 - Counting push-ups and pull-ups with the camera, see
   [Camera rep counting](#9-camera-rep-counting)
+- Filming sets and watching the video of a personal record. Videos stay on the phone,
+  see [Filming sets](#10-filming-sets)
 - History and personal records
 - A streak of days trained. Everyone chooses 1 to 5 rest days a week, which never
   break it, and the other days are their weekly goal

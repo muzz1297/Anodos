@@ -25,6 +25,8 @@ import RegisterScreen from '../screens/auth/RegisterScreen';
 import MainTabsScreen from '../screens/train/MainTabsScreen';
 import WorkoutScreen from '../screens/train/WorkoutScreen';
 import RepCounterScreen from '../screens/train/RepCounterScreen';
+import FilmSetScreen from '../screens/train/FilmSetScreen';
+import LiftVideoScreen from '../screens/train/LiftVideoScreen';
 import PersonalRecordsScreen from '../screens/train/PersonalRecordsScreen';
 import WorkoutDetailsScreen from '../screens/train/WorkoutDetailsScreen';
 import WorkoutHistoryScreen from '../screens/train/WorkoutHistoryScreen';
@@ -75,6 +77,8 @@ export type RootStackParamList = {
   MainTabs: { tab: 'FRIENDS' } | undefined;
   Workout: undefined;
   RepCounter: { exerciseId: string; setId: string };
+  FilmSet: { exerciseId: string; setId: string };
+  LiftVideo: { videoId: string };
   PersonalRecords: undefined;
   WorkoutDetails: { workout: any };
   WorkoutHistory: undefined;
@@ -244,6 +248,13 @@ export default function RootNavigator() {
         />
         <Stack.Screen name="Workout" component={WorkoutScreen} />
         <Stack.Screen name="RepCounter" component={RepCounterScreen} />
+        <Stack.Screen
+          name="FilmSet"
+          component={FilmSetScreen}
+          // Swiping back can't be stopped, and would lose the video.
+          options={{ gestureEnabled: false }}
+        />
+        <Stack.Screen name="LiftVideo" component={LiftVideoScreen} />
         <Stack.Screen name="PersonalRecords" component={PersonalRecordsScreen} />
         <Stack.Screen name="WorkoutDetails" component={WorkoutDetailsScreen} />
         <Stack.Screen name="WorkoutHistory" component={WorkoutHistoryScreen} />

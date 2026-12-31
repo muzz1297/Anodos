@@ -15,7 +15,13 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { colors, radii } from '../../theme';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
-import { useWorkoutStore } from '../../store/workoutStore';
+import {
+  deleteVideo,
+  describeVideos,
+  videosIn,
+} from '../../services/liftVideos';
+import { useVideoStore } from '../../store/videoStore';
+import { useWorkoutStore, type ActiveExercise } from '../../store/workoutStore';
 import { apiRequest } from '../../lib/api';
 import { cleanRepsInput, cleanWeightInput } from '../../lib/units';
 
@@ -59,6 +65,7 @@ export default function WorkoutScreen({ navigation }: Props) {
     finishWorkout,
     discardWorkout,
   } = useWorkoutStore();
+  const videos = useVideoStore((state) => state.videos);
 
   const [search, setSearch] = useState('');
   const [sessionName, setSessionName] = useState('');
@@ -173,6 +180,31 @@ useEffect(() => {
     });
   };
 
+  const handleRemoveExercise = (exercise: ActiveExercise) => {
+    const videoIds = videosIn([exercise]);
+
+    if (videoIds.length === 0) {
+      removeExercise(exercise.exerciseId);
+      return;
+    }
+
+    Alert.alert(
+      `Remove ${exercise.name}?`,
+      'The videos you filmed of it are deleted too.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            removeExercise(exercise.exerciseId);
+            videoIds.forEach(deleteVideo);
+          },
+        },
+      ]
+    );
+  };
+
   const handleFinish = () => {
     if (exercises.length === 0) {
       Alert.alert(
@@ -206,6 +238,7 @@ useEffect(() => {
           text: 'Finish workout',
           onPress: () => {
             // Saved on this device; the dashboard uploads it when it opens.
+            describeVideos(exercises, unitPreference);
             finishWorkout();
             navigation.goBack();
           },
@@ -217,13 +250,14 @@ useEffect(() => {
   const handleDiscard = () => {
     Alert.alert(
       'Discard workout?',
-      'Everything recorded in this session will be deleted.',
+      'Everything recorded in this session will be deleted, including its videos.',
       [
         { text: 'Keep training', style: 'cancel' },
         {
           text: 'Discard',
           style: 'destructive',
           onPress: () => {
+            videosIn(exercises).forEach(deleteVideo);
             discardWorkout();
             navigation.goBack();
           },
@@ -345,7 +379,7 @@ useEffect(() => {
                 </View>
 
                 <TouchableOpacity
-                  onPress={() => removeExercise(exercise.exerciseId)}
+                  onPress={() => handleRemoveExercise(exercise)}
                   style={styles.removeButton}
                 >
                   <Text style={styles.removeText}>REMOVE</Text>
@@ -363,6 +397,7 @@ useEffect(() => {
                 {exercise.supportsCamera && (
                   <Text style={[styles.setHeaderText, styles.cameraColumn]}>COUNT</Text>
                 )}
+                <Text style={[styles.setHeaderText, styles.cameraColumn]}>VIDEO</Text>
                 <Text style={[styles.setHeaderText, styles.doneColumn]}>DONE</Text>
               </View>
 
@@ -415,6 +450,22 @@ useEffect(() => {
                       <Text style={styles.cameraButtonText}>CAMERA</Text>
                     </TouchableOpacity>
                   )}
+
+                  <VideoButton
+                    setNumber={workoutSet.setNumber}
+                    filmed={videos.some(({ id }) => id === workoutSet.videoId)}
+                    onFilm={() =>
+                      navigation.navigate('FilmSet', {
+                        exerciseId: exercise.exerciseId,
+                        setId: workoutSet.id,
+                      })
+                    }
+                    onWatch={() =>
+                      navigation.navigate('LiftVideo', {
+                        videoId: workoutSet.videoId!,
+                      })
+                    }
+                  />
 
                   <TouchableOpacity
                     style={[
@@ -557,6 +608,28 @@ useEffect(() => {
 );
 }
        
+
+const VideoButton = (props: {
+  setNumber: number;
+  filmed: boolean;
+  onFilm: () => void;
+  onWatch: () => void;
+}) => (
+  <TouchableOpacity
+    accessibilityRole="button"
+    accessibilityLabel={
+      props.filmed
+        ? `Watch the video of set ${props.setNumber}`
+        : `Film set ${props.setNumber}`
+    }
+    style={[styles.doneButton, styles.cameraColumn]}
+    onPress={props.filmed ? props.onWatch : props.onFilm}
+  >
+    <Text style={styles.cameraButtonText}>
+      {props.filmed ? '▶ PLAY' : 'FILM'}
+    </Text>
+  </TouchableOpacity>
+);
 
 const styles = StyleSheet.create({
   discardButton: {
@@ -789,6 +862,7 @@ const styles = StyleSheet.create({
   },
   setInputColumn: {
     flex: 1,
+    minWidth: 0,
     marginHorizontal: 4,
   },
   doneColumn: {
@@ -797,8 +871,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cameraColumn: {
-    width: 72,
-    marginRight: 8,
+    width: 64,
+    marginRight: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },

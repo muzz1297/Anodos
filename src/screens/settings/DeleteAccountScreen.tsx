@@ -16,7 +16,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { apiRequest } from '../../lib/api';
 import { PLAY_SUBSCRIPTIONS } from '../../lib/compete';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
+import { deleteVideosOf } from '../../services/liftVideos';
 import { clearSession } from '../../services/session';
+import { useWorkoutStore } from '../../store/workoutStore';
 import { colors, radii } from '../../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DeleteAccount'>;
@@ -39,6 +41,7 @@ export default function DeleteAccountScreen({ navigation }: Props) {
 
     try {
       await apiRequest('/api/auth/delete-account', 'POST', { password });
+      deleteVideosOf(useWorkoutStore.getState().accountId);
       await clearSession();
       navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
       Alert.alert('Account deleted', 'Your account and its data are gone.');
@@ -91,6 +94,7 @@ export default function DeleteAccountScreen({ navigation }: Props) {
         <View style={styles.card}>
           <Text style={styles.item}>•  Your profile, email address and photo</Text>
           <Text style={styles.item}>•  All your workouts and personal records</Text>
+          <Text style={styles.item}>•  The videos you filmed on this phone</Text>
           <Text style={styles.item}>
             •  Your friendships, battles and challenges, also for your friends
           </Text>

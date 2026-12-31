@@ -15,6 +15,8 @@ export interface ActiveSet {
   isCompleted: boolean;
   loggedVia: 'MANUAL' | 'CAMERA_COUNT';
   cameraCountedReps?: number;
+  /** Its video, unless that was deleted again (see videoStore). */
+  videoId?: string;
 }
 
 export interface ActiveExercise {

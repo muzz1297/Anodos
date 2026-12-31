@@ -12,7 +12,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ANODOS uses on-device camera processing to count push-ups and pull-ups. Video is never saved or uploaded.",
+          "cameraPermission": "ANODOS uses the camera to count your push-ups and pull-ups and to film your sets. Videos stay on this phone.",
           "recordAudioAndroid": false
         }
       ],
@@ -34,7 +34,8 @@
         }
       ],
       "expo-status-bar",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-video"
     ],
     "android": {
       "permissions": [
